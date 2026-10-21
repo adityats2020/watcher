@@ -32,7 +32,6 @@ type Model struct {
 	SelectedIdx      int
 	TreeScrollOffset int
 	ActivePane       int // 0 = Tree, 1 = Viewport
-	ActiveTab        int // 0 = KB, 1 = Checkpoints, 2 = Sessions, 3 = Files
 	Viewport         viewport.Model
 	Launcher         modals.LauncherModal
 	ShowLauncher     bool
@@ -42,7 +41,7 @@ type Model struct {
 	ToastMsg         string
 	Width            int
 	Height           int
-	CollapsedMap     map[string]bool
+	ExpandedMap      map[string]bool
 	GlamourRender    *glamour.TermRenderer
 }
 
@@ -53,8 +52,20 @@ func NewModel(rootDir string) (Model, error) {
 		return Model{}, err
 	}
 
-	collapsed := make(map[string]bool)
-	treeItems := BuildFlatTree(topics, collapsed)
+	expanded := make(map[string]bool)
+
+	// Expand active topic or first topic by default
+	active, _ := steering.GetActiveTopic(rootDir)
+	if active != nil {
+		expanded[active.ID] = true
+		if active.ParentTopic != "" {
+			expanded[active.ParentTopic] = true
+		}
+	} else if len(topics) > 0 {
+		expanded[topics[0].ID] = true
+	}
+
+	treeItems := BuildUnifiedTree(rootDir, topics, expanded)
 
 	r, _ := glamour.NewTermRenderer(
 		glamour.WithStandardStyle("dark"),
@@ -70,9 +81,8 @@ func NewModel(rootDir string) (Model, error) {
 		SelectedIdx:      0,
 		TreeScrollOffset: 0,
 		ActivePane:       0,
-		ActiveTab:        0,
 		Viewport:         vp,
-		CollapsedMap:     collapsed,
+		ExpandedMap:      expanded,
 		GlamourRender:    r,
 	}
 
@@ -84,38 +94,92 @@ func (m Model) Init() tea.Cmd {
 	return nil
 }
 
-func (m Model) selectedTopic() *topic.Topic {
+func (m Model) selectedItem() *TreeItem {
 	if len(m.TreeItems) == 0 || m.SelectedIdx >= len(m.TreeItems) {
 		return nil
 	}
-	return m.TreeItems[m.SelectedIdx].Topic
+	return &m.TreeItems[m.SelectedIdx]
+}
+
+func (m Model) selectedTopic() *topic.Topic {
+	item := m.selectedItem()
+	if item == nil {
+		return nil
+	}
+	return item.Topic
 }
 
 func (m *Model) refreshPreview() {
-	curr := m.selectedTopic()
-	if curr == nil {
-		m.Viewport.SetContent("No topic selected. Press 'n' to create your first topic.")
+	item := m.selectedItem()
+	if item == nil {
+		m.Viewport.SetContent("No topic selected. Press 'n' or select '➕ Create New Topic'.")
 		return
 	}
 
-	switch m.ActiveTab {
-	case 0:
-		// Tab 0: Knowledge Base Markdown
-		rendered, err := m.GlamourRender.Render(curr.BodyMarkdown)
-		if err != nil {
-			m.Viewport.SetContent(curr.BodyMarkdown)
-		} else {
-			m.Viewport.SetContent(rendered)
+	switch item.Type {
+	case ItemTypeTopic, ItemTypeActionLaunch, ItemTypeActionNewSubtopic:
+		if item.Topic != nil {
+			rendered, err := m.GlamourRender.Render(item.Topic.BodyMarkdown)
+			if err != nil {
+				m.Viewport.SetContent(item.Topic.BodyMarkdown)
+			} else {
+				m.Viewport.SetContent(rendered)
+			}
 		}
-	case 1:
-		// Tab 1: Checkpoints Timeline
-		m.Viewport.SetContent(m.renderCheckpointsTab(curr))
-	case 2:
-		// Tab 2: Sessions Lineage
-		m.Viewport.SetContent(m.renderSessionsTab(curr))
-	case 3:
-		// Tab 3: Topic Files
-		m.Viewport.SetContent(m.renderFilesTab(curr))
+
+	case ItemTypeSession:
+		if item.SessionRec != nil {
+			var sb strings.Builder
+			sb.WriteString(theme.TitleStyle.Render("🕒 SESSION DETAILS & TRANSCRIPT") + "\n\n")
+			sb.WriteString(fmt.Sprintf("Topic:     %s\n", item.Topic.DisplayTitle()))
+			sb.WriteString(fmt.Sprintf("Agent:     %s\n", item.SessionRec.Agent))
+			sb.WriteString(fmt.Sprintf("Trigger:   %s\n", item.SessionRec.Trigger))
+			sb.WriteString(fmt.Sprintf("Started:   %s\n", item.SessionRec.StartedAt.Format("2006-01-02 15:04:05")))
+			sb.WriteString(fmt.Sprintf("Turns:     %d\n", item.SessionRec.Turns))
+			if item.SessionRec.ParentID != "" {
+				sb.WriteString(fmt.Sprintf("Parent:    %s (/clear lineage)\n", item.SessionRec.ParentID))
+			}
+			if item.SessionRec.Summary != "" {
+				sb.WriteString(fmt.Sprintf("Summary:   %s\n", item.SessionRec.Summary))
+			}
+			sb.WriteString("\n" + strings.Repeat("─", 60) + "\n\n")
+
+			// Check if transcript file exists to preview turns
+			transDir, err := session.GetClaudeProjectTranscriptsDir(m.RootDir)
+			if err == nil {
+				jsonlPath := filepath.Join(transDir, item.SessionRec.SessionID+".jsonl")
+				if data, err := os.ReadFile(jsonlPath); err == nil {
+					sb.WriteString(fmt.Sprintf("Transcript Preview (%d bytes on disk):\n\n", len(data)))
+					lines := strings.Split(string(data), "\n")
+					maxLines := 25
+					if len(lines) < maxLines {
+						maxLines = len(lines)
+					}
+					for i := 0; i < maxLines; i++ {
+						sb.WriteString(lines[i] + "\n")
+					}
+				}
+			}
+
+			m.Viewport.SetContent(sb.String())
+		}
+
+	case ItemTypeFile:
+		if data, err := os.ReadFile(item.FilePath); err == nil {
+			content := string(data)
+			if strings.HasSuffix(item.FilePath, ".md") {
+				if rendered, err := m.GlamourRender.Render(content); err == nil {
+					m.Viewport.SetContent(rendered)
+					return
+				}
+			}
+			m.Viewport.SetContent(content)
+		} else {
+			m.Viewport.SetContent(fmt.Sprintf("Error reading file: %v", err))
+		}
+
+	case ItemTypeActionNewRoot:
+		m.Viewport.SetContent(theme.TitleStyle.Render("➕ Create a New Topic") + "\n\nPress 'Enter' to open the topic creation form.")
 	}
 }
 
@@ -127,12 +191,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Width = msg.Width
 		m.Height = msg.Height
 
-		treeWidth := m.Width * 34 / 100
-		if treeWidth < 32 {
-			treeWidth = 32
+		treeWidth := m.Width * 36 / 100
+		if treeWidth < 34 {
+			treeWidth = 34
 		}
 		previewWidth := m.Width - treeWidth - 4
-		bodyHeight := m.Height - 6
+		bodyHeight := m.Height - 5
 		if bodyHeight < 10 {
 			bodyHeight = 10
 		}
@@ -144,7 +208,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sessionExitMsg:
 		topics, _ := topic.ListTopics(m.RootDir)
 		m.Topics = topics
-		m.TreeItems = BuildFlatTree(m.Topics, m.CollapsedMap)
+		m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
 		m.refreshPreview()
 		if msg.err != nil {
 			m.ToastMsg = fmt.Sprintf("Process exited with: %v", msg.err)
@@ -178,12 +242,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 
 				_ = steering.SetActiveTopic(m.RootDir, newTop)
+				m.ExpandedMap[newTop.ID] = true
+				if parentID != "" {
+					m.ExpandedMap[parentID] = true
+				}
+
 				m.Topics, _ = topic.ListTopics(m.RootDir)
-				m.TreeItems = BuildFlatTree(m.Topics, m.CollapsedMap)
+				m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
 
 				// Find and focus the newly created topic
-				for i, item := range m.TreeItems {
-					if item.Topic.ID == newTop.ID {
+				for i, itm := range m.TreeItems {
+					if itm.Topic != nil && itm.Topic.ID == newTop.ID {
 						m.SelectedIdx = i
 						break
 					}
@@ -244,22 +313,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "tab":
 			m.ActivePane = 1 - m.ActivePane
 
-		case "1", "2", "3", "4":
-			// Switch preview tabs
-			idx := int(msg.Runes[0] - '1')
-			if idx >= 0 && idx <= 3 {
-				m.ActiveTab = idx
-				m.refreshPreview()
-			}
-
-		case "[":
-			m.ActiveTab = (m.ActiveTab + 3) % 4
-			m.refreshPreview()
-
-		case "]":
-			m.ActiveTab = (m.ActiveTab + 1) % 4
-			m.refreshPreview()
-
 		case "up", "k":
 			if m.ActivePane == 0 {
 				if m.SelectedIdx > 0 {
@@ -287,7 +340,54 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "u":
 			m.Viewport.HalfViewUp()
 
-		case "enter", "s":
+		case "enter":
+			item := m.selectedItem()
+			if item == nil {
+				return m, nil
+			}
+
+			switch item.Type {
+			case ItemTypeTopic:
+				// ENTER on a topic toggles expansion to reveal subtopics, sessions, and files!
+				m.ExpandedMap[item.Topic.ID] = !m.ExpandedMap[item.Topic.ID]
+				_ = steering.SetActiveTopic(m.RootDir, item.Topic)
+				m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+				m.refreshPreview()
+
+			case ItemTypeActionLaunch:
+				if item.Topic != nil {
+					_ = steering.SetActiveTopic(m.RootDir, item.Topic)
+					m.Launcher = modals.NewLauncherModal(item.Topic)
+					m.ShowLauncher = true
+				}
+
+			case ItemTypeActionNewSubtopic:
+				m.NewTopic = modals.NewCreateTopicModal(m.Topics)
+				// Find parent index
+				for idx, top := range m.Topics {
+					if top.ID == item.Topic.ID {
+						m.NewTopic.ParentIdx = idx + 1
+						break
+					}
+				}
+				m.ShowNewTopic = true
+
+			case ItemTypeActionNewRoot:
+				m.NewTopic = modals.NewCreateTopicModal(m.Topics)
+				m.NewTopic.ParentIdx = 0
+				m.ShowNewTopic = true
+
+			case ItemTypeFile:
+				editorCmd := findEditor(item.FilePath)
+				return m, tea.ExecProcess(editorCmd, func(err error) tea.Msg {
+					return sessionExitMsg{err}
+				})
+
+			case ItemTypeSession:
+				m.refreshPreview()
+			}
+
+		case "s":
 			curr := m.selectedTopic()
 			if curr != nil {
 				_ = steering.SetActiveTopic(m.RootDir, curr)
@@ -297,12 +397,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "n":
 			m.NewTopic = modals.NewCreateTopicModal(m.Topics)
+			curr := m.selectedTopic()
+			if curr != nil {
+				for idx, top := range m.Topics {
+					if top.ID == curr.ID {
+						m.NewTopic.ParentIdx = idx + 1
+						break
+					}
+				}
+			}
 			m.ShowNewTopic = true
 
 		case "e":
-			curr := m.selectedTopic()
-			if curr != nil {
-				editorCmd := findEditor(curr.FilePath)
+			item := m.selectedItem()
+			var editPath string
+			if item != nil && item.FilePath != "" {
+				editPath = item.FilePath
+			} else if curr := m.selectedTopic(); curr != nil {
+				editPath = curr.FilePath
+			}
+
+			if editPath != "" {
+				editorCmd := findEditor(editPath)
 				return m, tea.ExecProcess(editorCmd, func(err error) tea.Msg {
 					return sessionExitMsg{err}
 				})
@@ -317,7 +433,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					curr.Status = topic.StatusArchived
 				}
 				_ = topic.SaveTopic(curr)
-				m.TreeItems = BuildFlatTree(m.Topics, m.CollapsedMap)
+				m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
 				m.ToastMsg = fmt.Sprintf("Topic '%s' status: %s", curr.ID, curr.Status)
 			}
 
@@ -336,7 +452,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) adjustTreeScroll() {
-	bodyHeight := m.Height - 6
+	bodyHeight := m.Height - 5
 	if bodyHeight < 5 {
 		bodyHeight = 5
 	}
@@ -364,7 +480,6 @@ func findEditor(filePath string) *exec.Cmd {
 		if p, err := exec.LookPath("code"); err == nil {
 			return exec.Command(p, filePath)
 		}
-		// Windows Notepad is 100% guaranteed to exist
 		return exec.Command("notepad.exe", filePath)
 	}
 
@@ -421,12 +536,12 @@ func (m Model) View() string {
 
 	header := m.renderHeader()
 
-	treeWidth := m.Width * 34 / 100
-	if treeWidth < 32 {
-		treeWidth = 32
+	treeWidth := m.Width * 36 / 100
+	if treeWidth < 34 {
+		treeWidth = 34
 	}
 	previewWidth := m.Width - treeWidth - 4
-	bodyHeight := m.Height - 6
+	bodyHeight := m.Height - 5
 	if bodyHeight < 10 {
 		bodyHeight = 10
 	}
@@ -442,117 +557,13 @@ func (m Model) View() string {
 	}
 
 	leftPanel := treeBorder.Width(treeWidth).Height(bodyHeight).Render(treeContent)
-
-	rightHeader := m.renderPreviewTabs(previewWidth)
-	rightBody := lipgloss.JoinVertical(lipgloss.Left, rightHeader, m.Viewport.View())
-	rightPanel := previewBorder.Width(previewWidth).Height(bodyHeight).Render(rightBody)
+	rightPanel := previewBorder.Width(previewWidth).Height(bodyHeight).Render(m.Viewport.View())
 
 	body := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, "  ", rightPanel)
 
 	footer := m.renderFooter()
 
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
-}
-
-func (m Model) renderPreviewTabs(width int) string {
-	tabs := []string{
-		"[1] 📖 Knowledge Base",
-		"[2] ⚡ Checkpoints",
-		"[3] 🕒 Sessions",
-		"[4] 📁 Files",
-	}
-
-	var renderedTabs []string
-	for i, t := range tabs {
-		style := lipgloss.NewStyle().Foreground(theme.SlateMuted).Padding(0, 1)
-		if i == m.ActiveTab {
-			style = lipgloss.NewStyle().Bold(true).Foreground(theme.ElectricCyan).Background(theme.ActiveRow).Padding(0, 1)
-		}
-		renderedTabs = append(renderedTabs, style.Render(t))
-	}
-
-	return lipgloss.JoinHorizontal(lipgloss.Top, renderedTabs...) + "\n"
-}
-
-func (m Model) renderCheckpointsTab(t *topic.Topic) string {
-	var sb strings.Builder
-	sb.WriteString(theme.TitleStyle.Render(fmt.Sprintf("⚡ CHECKPOINT TIMELINE: %s (%d total)", t.DisplayTitle(), len(t.Checkpoints))) + "\n\n")
-
-	if len(t.Checkpoints) == 0 {
-		sb.WriteString("No checkpoints recorded yet for this topic.\n")
-		return sb.String()
-	}
-
-	for i := len(t.Checkpoints) - 1; i >= 0; i-- {
-		chk := t.Checkpoints[i]
-		badge := lipgloss.NewStyle().Bold(true).Foreground(theme.MintActive).Render(fmt.Sprintf("◉ %s", chk.ID))
-		meta := lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(fmt.Sprintf("%s by %s", chk.Timestamp.Format("2006-01-02 15:04"), chk.Agent))
-		summary := lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Render(chk.Summary)
-
-		sb.WriteString(fmt.Sprintf("%s  %s\n   %s\n\n", badge, meta, summary))
-	}
-	return sb.String()
-}
-
-func (m Model) renderSessionsTab(t *topic.Topic) string {
-	var sb strings.Builder
-	sb.WriteString(theme.TitleStyle.Render(fmt.Sprintf("🕒 SESSION LINEAGE DAG: %s", t.DisplayTitle())) + "\n\n")
-
-	records, _ := session.ListSessions(m.RootDir, t.ID)
-	if len(records) == 0 {
-		sb.WriteString("No agent sessions recorded on this topic yet.\nPress 's' to launch your first session.\n")
-		return sb.String()
-	}
-
-	for i, rec := range records {
-		parentStr := ""
-		if rec.ParentID != "" {
-			parentStr = fmt.Sprintf("↳ Child of: %s (/clear)", rec.ParentID)
-		}
-		header := fmt.Sprintf("[%d] 󰚩 %s (%s)", i+1, rec.Agent, rec.Trigger)
-		meta := fmt.Sprintf("Started: %s  Turns: %d  %s", rec.StartedAt.Format("15:04:05"), rec.Turns, parentStr)
-
-		sb.WriteString(theme.SelectedRowStyle.Render(header) + "\n")
-		sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(meta) + "\n")
-		if rec.Summary != "" {
-			sb.WriteString(fmt.Sprintf("Summary: %s\n", rec.Summary))
-		}
-		sb.WriteString("\n")
-	}
-	return sb.String()
-}
-
-func (m Model) renderFilesTab(t *topic.Topic) string {
-	var sb strings.Builder
-	sb.WriteString(theme.TitleStyle.Render(fmt.Sprintf("📁 TOPIC ARTIFACTS & FILES: %s", t.ID)) + "\n\n")
-
-	dir := filepath.Dir(t.FilePath)
-	sb.WriteString(fmt.Sprintf("Directory: %s\n\n", lipgloss.NewStyle().Foreground(theme.ElectricCyan).Render(dir)))
-
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		info, _ := e.Info()
-		sizeStr := ""
-		if info != nil && !e.IsDir() {
-			sizeStr = fmt.Sprintf("(%d bytes)", info.Size())
-		}
-		icon := "📄"
-		if e.IsDir() {
-			icon = "📁"
-		}
-		sb.WriteString(fmt.Sprintf("  %s %s %s\n", icon, e.Name(), lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(sizeStr)))
-	}
-
-	// Check if history snapshots exist
-	histDir := filepath.Join(m.RootDir, ".watcher", "history", t.ID)
-	if hEntries, err := os.ReadDir(histDir); err == nil && len(hEntries) > 0 {
-		sb.WriteString(fmt.Sprintf("\nRollback Snapshots (%d available in .watcher/history/%s/):\n", len(hEntries), t.ID))
-		for _, he := range hEntries {
-			sb.WriteString(fmt.Sprintf("  💾 %s\n", he.Name()))
-		}
-	}
-
-	return sb.String()
 }
 
 func (m Model) renderHeader() string {
@@ -579,11 +590,11 @@ func (m Model) renderHeader() string {
 
 func (m Model) renderTreeContent(width, height int) string {
 	var sb strings.Builder
-	title := fmt.Sprintf("📁 TOPICS (%d)", len(m.TreeItems))
+	title := fmt.Sprintf("📁 WORKSPACE TOPICS & TREE (%d items)", len(m.TreeItems))
 	sb.WriteString(lipgloss.NewStyle().Bold(true).Foreground(theme.ElectricCyan).Render(title) + "\n\n")
 
 	if len(m.TreeItems) == 0 {
-		sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("No topics yet.\nPress 'n' to create one."))
+		sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("No topics yet.\nPress 'Enter' or 'n' to create one."))
 		return sb.String()
 	}
 
@@ -611,6 +622,6 @@ func (m Model) renderFooter() string {
 		return theme.CommandBarStyle.Render("💡 " + m.ToastMsg)
 	}
 
-	commands := "[s] Launch Agent  [n] New Topic  [e] Edit  [Tab] Switch Pane  [1-4] Tabs  [a] Archive  [?] Help  [q] Quit"
+	commands := "[Enter] Select/Expand  [s] Launch Agent  [n] New Topic  [e] Edit  [Tab] Switch Pane  [?] Help  [q] Quit"
 	return theme.CommandBarStyle.Render(commands)
 }

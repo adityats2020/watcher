@@ -38,8 +38,12 @@ func TestTUIModelInitAndResize(t *testing.T) {
 		t.Fatalf("NewModel failed: %v", err)
 	}
 
-	if len(m.TreeItems) != 2 {
-		t.Fatalf("expected 2 tree items, got %d", len(m.TreeItems))
+	// First topic is expanded by default, so tree has topic + children + second topic + new topic action
+	if len(m.TreeItems) < 3 {
+		t.Fatalf("expected at least 3 tree items, got %d", len(m.TreeItems))
+	}
+	if m.TreeItems[0].Type != ui.ItemTypeTopic || m.TreeItems[0].Topic.ID != "auth-system" {
+		t.Errorf("expected first item to be topic auth-system")
 	}
 
 	// 1. Simulate Window Resize (120x40)
@@ -55,11 +59,11 @@ func TestTUIModelInitAndResize(t *testing.T) {
 	if !strings.Contains(view, "WATCHER") {
 		t.Errorf("view missing WATCHER brand header")
 	}
-	if !strings.Contains(view, "TOPICS (2)") {
-		t.Errorf("view missing TOPICS tree header")
+	if !strings.Contains(view, "WORKSPACE TOPICS & TREE") {
+		t.Errorf("view missing WORKSPACE TOPICS & TREE header")
 	}
-	if !strings.Contains(view, "Launch Agent") {
-		t.Errorf("view missing command footer")
+	if !strings.Contains(view, "[Enter] Select/Expand") {
+		t.Errorf("view missing command footer with [Enter]")
 	}
 }
 
@@ -118,13 +122,130 @@ func TestTUIKeyNavigation(t *testing.T) {
 		t.Errorf("expected ShowLauncher false after Esc")
 	}
 
-	// 6. Press 'a' (toggle archive)
-	currTopic := m.TreeItems[m.SelectedIdx].Topic
+	// 6. Press 'a' (toggle archive on topic at index 0)
+	m.ActivePane = 0
+	m.SelectedIdx = 0
+	currTopic := m.TreeItems[0].Topic
 	initialStatus := currTopic.Status
 	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
 	m = newM.(ui.Model)
 	if currTopic.Status == initialStatus {
 		t.Errorf("expected topic status to toggle after 'a'")
+	}
+}
+
+func TestTUIEnterExpansion(t *testing.T) {
+	tempDir := setupTestWorkspace(t)
+	defer os.RemoveAll(tempDir)
+
+	m, err := ui.NewModel(tempDir)
+	if err != nil {
+		t.Fatalf("NewModel failed: %v", err)
+	}
+	_ , _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	// Index 0 is auth-system, which is expanded initially
+	if !m.ExpandedMap["auth-system"] {
+		t.Fatalf("expected auth-system to be expanded initially")
+	}
+	initialCount := len(m.TreeItems)
+
+	// Press Enter to collapse
+	newM, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+
+	if m.ExpandedMap["auth-system"] {
+		t.Errorf("expected auth-system to be collapsed after Enter")
+	}
+	if len(m.TreeItems) >= initialCount {
+		t.Errorf("expected fewer items after collapsing, got %d vs %d", len(m.TreeItems), initialCount)
+	}
+
+	// Press Enter again to re-expand
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+
+	if !m.ExpandedMap["auth-system"] {
+		t.Errorf("expected auth-system to be expanded again after second Enter")
+	}
+	if len(m.TreeItems) != initialCount {
+		t.Errorf("expected %d items after re-expanding, got %d", initialCount, len(m.TreeItems))
+	}
+}
+
+func TestTUIEnterOnActions(t *testing.T) {
+	tempDir := setupTestWorkspace(t)
+	defer os.RemoveAll(tempDir)
+
+	m, err := ui.NewModel(tempDir)
+	if err != nil {
+		t.Fatalf("NewModel failed: %v", err)
+	}
+	newM, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m = newM.(ui.Model)
+
+	// 1. Move to "🚀 Launch AI Session..." (idx 1) and press Enter
+	m.SelectedIdx = 1
+	if m.TreeItems[1].Type != ui.ItemTypeActionLaunch {
+		t.Fatalf("expected item 1 to be ItemTypeActionLaunch, got %v", m.TreeItems[1].Type)
+	}
+
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+	if !m.ShowLauncher {
+		t.Errorf("expected ShowLauncher to be true after Enter on ActionLaunch")
+	}
+
+	// Dismiss launcher
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = newM.(ui.Model)
+
+	// 2. Find ActionNewSubtopic and press Enter
+	var subtopicIdx = -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeActionNewSubtopic {
+			subtopicIdx = i
+			break
+		}
+	}
+	if subtopicIdx == -1 {
+		t.Fatalf("ItemTypeActionNewSubtopic not found in tree")
+	}
+
+	m.SelectedIdx = subtopicIdx
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+	if !m.ShowNewTopic {
+		t.Errorf("expected ShowNewTopic to be true after Enter on ActionNewSubtopic")
+	}
+	if m.NewTopic.ParentIdx == 0 {
+		t.Errorf("expected ParentIdx to be set for subtopic creation")
+	}
+
+	// Dismiss modal
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = newM.(ui.Model)
+
+	// 3. Find ActionNewRoot and press Enter
+	var rootIdx = -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeActionNewRoot {
+			rootIdx = i
+			break
+		}
+	}
+	if rootIdx == -1 {
+		t.Fatalf("ItemTypeActionNewRoot not found in tree")
+	}
+
+	m.SelectedIdx = rootIdx
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+	if !m.ShowNewTopic {
+		t.Errorf("expected ShowNewTopic to be true after Enter on ActionNewRoot")
+	}
+	if m.NewTopic.ParentIdx != 0 {
+		t.Errorf("expected ParentIdx to be 0 for root topic creation, got %d", m.NewTopic.ParentIdx)
 	}
 }
 

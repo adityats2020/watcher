@@ -1,0 +1,35 @@
+# Binaries and build artifacts
+bin/
+dist/
+/watcher
+/watcher.exe
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Go workspace and dependencies
+vendor/
+go.work
+go.work.sum
+
+# Watcher local/ephemeral state (CRITICAL: preserve .watcher/topics/ for git tracking)
+.watcher/active
+.watcher/history/
+.watcher/cache/
+.watcher/locks/
+.watcher/*.lock
+.watcher/local.json
+.watcher/orphans.jsonl
+
+# IDE and OS files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

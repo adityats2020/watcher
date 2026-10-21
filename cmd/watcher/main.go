@@ -1,0 +1,280 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/watcher-org/watcher/internal/checkpoint"
+	"github.com/watcher-org/watcher/internal/steering"
+	"github.com/watcher-org/watcher/internal/topic"
+	"github.com/watcher-org/watcher/internal/ui"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		// Launch interactive TUI Cockpit
+		runTUI()
+		return
+	}
+
+	switch os.Args[1] {
+	case "init":
+		cmdInit()
+	case "current":
+		cmdCurrent()
+	case "switch":
+		cmdSwitch()
+	case "topic":
+		cmdTopic()
+	case "checkpoint":
+		cmdCheckpoint()
+	case "status":
+		cmdStatus()
+	case "statusline":
+		cmdStatusline()
+	case "install":
+		cmdInstall()
+	case "help", "--help", "-h":
+		printHelp()
+	default:
+		// Unknown subcommand or flags passed to TUI
+		if strings.HasPrefix(os.Args[1], "-") {
+			runTUI()
+		} else {
+			fmt.Printf("Unknown command: %s\nRun 'watcher help' for available commands.\n", os.Args[1])
+			os.Exit(1)
+		}
+	}
+}
+
+func getRoot() string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		fmt.Printf("Error getting working directory: %v\n", err)
+		os.Exit(1)
+	}
+
+	root, err := topic.FindWatcherRoot(cwd)
+	if err != nil {
+		return cwd
+	}
+	return root
+}
+
+func runTUI() {
+	root := getRoot()
+	_ = steering.InitWatcherWorkspace(root)
+
+	m, err := ui.NewModel(root)
+	if err != nil {
+		fmt.Printf("Error initializing TUI: %v\n", err)
+		os.Exit(1)
+	}
+
+	p := tea.NewProgram(m, tea.WithAltScreen())
+	if _, err := p.Run(); err != nil {
+		fmt.Printf("Error running watcher: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func cmdInit() {
+	cwd, _ := os.Getwd()
+	if err := steering.InitWatcherWorkspace(cwd); err != nil {
+		fmt.Printf("Error initializing workspace: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("Initialized Watcher workspace in %s\n", cwd)
+	fmt.Println("  - Created .watcher/ structure")
+	fmt.Println("  - Scaffolding AGENTS.md, CLAUDE.md, and .gemini/rules/watcher.md")
+}
+
+func cmdCurrent() {
+	root := getRoot()
+	t, err := steering.GetActiveTopic(root)
+	if err != nil {
+		fmt.Println("No active topic")
+		os.Exit(1)
+	}
+
+	if len(os.Args) > 2 && os.Args[2] == "--path" {
+		fmt.Println(t.FilePath)
+	} else {
+		fmt.Println(t.ID)
+	}
+}
+
+func cmdSwitch() {
+	if len(os.Args) < 3 {
+		fmt.Println("Usage: watcher switch <topic-id>")
+		os.Exit(1)
+	}
+	targetID := os.Args[2]
+	root := getRoot()
+
+	topics, err := topic.ListTopics(root)
+	if err != nil {
+		fmt.Printf("Error listing topics: %v\n", err)
+		os.Exit(1)
+	}
+
+	var target *topic.Topic
+	for _, top := range topics {
+		if top.ID == targetID {
+			target = top
+			break
+		}
+		for _, sub := range top.Subtopics {
+			if sub.ID == targetID {
+				target = sub
+				break
+			}
+		}
+	}
+
+	if target == nil {
+		fmt.Printf("Topic '%s' not found.\n", targetID)
+		os.Exit(1)
+	}
+
+	if err := steering.SetActiveTopic(root, target); err != nil {
+		fmt.Printf("Error setting active topic: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Switched active topic to: %s (%s)\n", target.ID, target.DisplayTitle())
+}
+
+func cmdTopic() {
+	if len(os.Args) < 3 {
+		fmt.Println("Usage: watcher topic new <id> [--title \"Title\"] [--parent <id>]")
+		return
+	}
+
+	sub := os.Args[2]
+	switch sub {
+	case "new":
+		fs := flag.NewFlagSet("topic new", flag.ExitOnError)
+		title := fs.String("title", "", "Topic title")
+		parent := fs.String("parent", "", "Parent topic ID for subtopics")
+		tagsStr := fs.String("tags", "", "Comma-separated tags")
+
+		_ = fs.Parse(os.Args[3:])
+		if fs.NArg() < 1 {
+			fmt.Println("Usage: watcher topic new <id> [flags]")
+			os.Exit(1)
+		}
+		slug := fs.Arg(0)
+		if *title == "" {
+			*title = slug
+		}
+
+		var tags []string
+		if *tagsStr != "" {
+			for _, tag := range strings.Split(*tagsStr, ",") {
+				tags = append(tags, strings.TrimSpace(tag))
+			}
+		}
+
+		root := getRoot()
+		top, err := topic.CreateTopic(root, slug, *title, tags, *parent)
+		if err != nil {
+			fmt.Printf("Error creating topic: %v\n", err)
+			os.Exit(1)
+		}
+
+		_ = steering.SetActiveTopic(root, top)
+		fmt.Printf("Created topic '%s' at %s\n", top.ID, top.FilePath)
+		fmt.Printf("Active topic set to '%s'\n", top.ID)
+	}
+}
+
+func cmdCheckpoint() {
+	fs := flag.NewFlagSet("checkpoint", flag.ExitOnError)
+	msg := fs.String("m", "", "Checkpoint summary message")
+	completed := fs.String("completed", "", "Comma-separated completed tasks")
+	agent := fs.String("agent", "cli", "Agent name")
+
+	_ = fs.Parse(os.Args[2:])
+
+	root := getRoot()
+	t, err := steering.GetActiveTopic(root)
+	if err != nil {
+		fmt.Println("Error: No active topic selected to checkpoint.")
+		os.Exit(1)
+	}
+
+	mut := checkpoint.NewMutator()
+	if *completed != "" {
+		tasks := strings.Split(*completed, ",")
+		mut.CompleteTasks(t, tasks)
+	}
+
+	chkID, err := mut.AppendCheckpoint(t, *agent, *msg)
+	if err != nil {
+		fmt.Printf("Error appending checkpoint: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Checkpointed '%s' to %s: %s\n", t.ID, chkID, *msg)
+}
+
+func cmdStatus() {
+	root := getRoot()
+	t, err := steering.GetActiveTopic(root)
+	if err != nil {
+		fmt.Println("No active topic")
+		return
+	}
+
+	fmt.Printf("Active Topic: %s (%s)\n", t.ID, t.DisplayTitle())
+	fmt.Printf("Status:       %s\n", t.Status)
+	fmt.Printf("Checkpoints:  %d\n", len(t.Checkpoints))
+	fmt.Printf("File:         %s\n", t.FilePath)
+}
+
+func cmdStatusline() {
+	root := getRoot()
+	t, err := steering.GetActiveTopic(root)
+	if err != nil {
+		fmt.Print("[watcher: none]")
+		return
+	}
+
+	chkCount := len(t.Checkpoints)
+	fmt.Printf("[%s | ⚡ %d]", t.ID, chkCount)
+}
+
+func cmdInstall() {
+	if len(os.Args) > 2 && os.Args[2] == "--global" {
+		paths, err := steering.InstallGlobalRules()
+		if err != nil {
+			fmt.Printf("Error installing global rules: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("Installed global Watcher steering rules:")
+		for _, p := range paths {
+			fmt.Printf("  ✓ %s\n", p)
+		}
+	} else {
+		fmt.Println("Usage: watcher install --global")
+	}
+}
+
+func printHelp() {
+	fmt.Println(`◈ watcher - The Topic Cockpit for AI Workflows
+
+USAGE:
+  watcher                    Launch interactive TUI Cockpit
+  watcher init               Initialize .watcher and static AGENTS.md in current dir
+  watcher current            Print active topic ID
+  watcher switch <topic-id>  Switch active topic without dirtying Git
+  watcher topic new <id>     Create a new topic or subtopic
+  watcher checkpoint -m ".." Append a checkpoint to the active topic
+  watcher status             Show current topic status
+  watcher statusline         Print fast single-line status for tmux/cmux
+  watcher install --global   Install steering rules into Claude, Antigravity, and Codex`)
+}

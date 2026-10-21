@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/watcher-org/watcher/internal/topic"
 	"github.com/watcher-org/watcher/internal/ui/theme"
 )
@@ -38,46 +39,80 @@ func BuildFlatTree(topics []*topic.Topic, collapsedMap map[string]bool) []TreeIt
 	return items
 }
 
-// RenderTreeItem formats a tree item for terminal display.
+// RenderTreeItem formats a tree item for terminal display without wrapping.
 func RenderTreeItem(item TreeItem, isSelected bool, width int) string {
+	if width < 15 {
+		width = 15
+	}
+
 	indent := ""
-	glyph := "▼ 📁 "
+	glyph := "📁 "
 	if item.IsSub {
 		indent = "  ├─ ↳ "
 		glyph = ""
 	} else if item.Collapsed {
-		glyph = "▶ 📁 "
+		glyph = "▶ "
 	}
 
-	title := item.Topic.DisplayTitle()
-	chks := len(item.Topic.Checkpoints)
-
-	// Status badge
+	// Status icon / badge
 	var statusBadge string
-	switch item.Topic.Status {
-	case topic.StatusActive:
-		statusBadge = theme.ActivePill.Render("● ACTIVE")
-	case topic.StatusPaused:
-		statusBadge = theme.PausedPill.Render("⏸ PAUSED")
-	case topic.StatusArchived:
-		statusBadge = theme.ArchivedPill.Render("◌ ARCHIVED")
-	default:
-		statusBadge = string(item.Topic.Status)
+	if width >= 30 {
+		switch item.Topic.Status {
+		case topic.StatusActive:
+			statusBadge = lipgloss.NewStyle().Foreground(theme.MintActive).Bold(true).Render("● ACTIVE")
+		case topic.StatusPaused:
+			statusBadge = lipgloss.NewStyle().Foreground(theme.AmberPending).Bold(true).Render("⏸ PAUSED")
+		case topic.StatusArchived:
+			statusBadge = lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("◌ ARCHIVED")
+		default:
+			statusBadge = string(item.Topic.Status)
+		}
+	} else {
+		switch item.Topic.Status {
+		case topic.StatusActive:
+			statusBadge = lipgloss.NewStyle().Foreground(theme.MintActive).Bold(true).Render("●")
+		case topic.StatusPaused:
+			statusBadge = lipgloss.NewStyle().Foreground(theme.AmberPending).Bold(true).Render("⏸")
+		case topic.StatusArchived:
+			statusBadge = lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("◌")
+		default:
+			statusBadge = "●"
+		}
 	}
 
-	left := fmt.Sprintf("%s%s%s", indent, glyph, title)
+	chks := len(item.Topic.Checkpoints)
 	right := fmt.Sprintf("⚡ %d  %s", chks, statusBadge)
+	rightW := lipgloss.Width(right)
 
-	// Pad between left and right
-	space := width - len(left) - len(right) - 4
+	prefix := indent + glyph
+	prefixW := lipgloss.Width(prefix)
+
+	// Available space for the title
+	availTitleW := width - prefixW - rightW - 3
+	title := item.Topic.DisplayTitle()
+	if availTitleW < 4 {
+		availTitleW = 4
+	}
+
+	if lipgloss.Width(title) > availTitleW {
+		runes := []rune(title)
+		if len(runes) > availTitleW-2 && availTitleW > 2 {
+			title = string(runes[:availTitleW-2]) + ".."
+		}
+	}
+
+	left := prefix + title
+	leftW := lipgloss.Width(left)
+
+	space := width - leftW - rightW - 2
 	if space < 1 {
 		space = 1
 	}
 
-	row := fmt.Sprintf("%s%s%s", left, strings.Repeat(" ", space), right)
+	row := left + strings.Repeat(" ", space) + right
 
 	if isSelected {
-		return theme.SelectedRowStyle.Width(width).Render(" " + row)
+		return theme.SelectedRowStyle.Render(" " + row + " ")
 	}
-	return theme.UnselectedRowStyle.Width(width).Render(" " + row)
+	return theme.UnselectedRowStyle.Render(" " + row + " ")
 }

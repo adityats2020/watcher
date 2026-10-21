@@ -162,12 +162,28 @@ func cmdTopic() {
 		parent := fs.String("parent", "", "Parent topic ID for subtopics")
 		tagsStr := fs.String("tags", "", "Comma-separated tags")
 
-		_ = fs.Parse(os.Args[3:])
-		if fs.NArg() < 1 {
-			fmt.Println("Usage: watcher topic new <id> [flags]")
+		args := os.Args[3:]
+		var flagArgs []string
+		var positional []string
+		for i := 0; i < len(args); i++ {
+			arg := args[i]
+			if strings.HasPrefix(arg, "-") {
+				flagArgs = append(flagArgs, arg)
+				if !strings.Contains(arg, "=") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+					flagArgs = append(flagArgs, args[i+1])
+					i++
+				}
+			} else {
+				positional = append(positional, arg)
+			}
+		}
+
+		_ = fs.Parse(flagArgs)
+		if len(positional) < 1 {
+			fmt.Println("Usage: watcher topic new <id> [--title \"Title\"] [--parent <id>]")
 			os.Exit(1)
 		}
-		slug := fs.Arg(0)
+		slug := positional[0]
 		if *title == "" {
 			*title = slug
 		}

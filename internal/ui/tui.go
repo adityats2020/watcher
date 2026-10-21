@@ -224,18 +224,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.ShowNewTopic = false
 				return m, nil
 			case "enter":
-				slug := strings.TrimSpace(m.NewTopic.SlugInput.Value())
-				title := strings.TrimSpace(m.NewTopic.TitleInput.Value())
-				if slug == "" {
-					m.ToastMsg = "Error: Topic slug cannot be empty"
+				rawName := strings.TrimSpace(m.NewTopic.NameInput.Value())
+				if rawName == "" {
+					m.ToastMsg = "Error: Topic name cannot be empty"
 					return m, nil
-				}
-				if title == "" {
-					title = slug
 				}
 				parentID := m.NewTopic.SelectedParentID()
 
-				newTop, err := topic.CreateTopic(m.RootDir, slug, title, nil, parentID)
+				newTop, err := topic.CreateTopic(m.RootDir, rawName, rawName, nil, parentID)
 				if err != nil {
 					m.ToastMsg = fmt.Sprintf("Error creating topic: %v", err)
 					return m, nil

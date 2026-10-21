@@ -153,10 +153,21 @@ func ListTopics(rootDir string) ([]*Topic, error) {
 }
 
 // CreateTopic scaffolds a new topic or subtopic on disk.
-func CreateTopic(rootDir, slug, title string, tags []string, parentID string) (*Topic, error) {
-	slug = sanitizeSlug(slug)
+// The nameOrSlug parameter can be any human-friendly topic name (e.g. "OAuth 2.0 PKCE Flow" or "auth-system").
+// The unique filesystem slug ID is automatically generated. If title is empty, it defaults to nameOrSlug.
+func CreateTopic(rootDir, nameOrSlug, title string, tags []string, parentID string) (*Topic, error) {
+	nameOrSlug = strings.TrimSpace(nameOrSlug)
+	if nameOrSlug == "" {
+		return nil, fmt.Errorf("topic name cannot be empty")
+	}
+
+	slug := Slugify(nameOrSlug)
 	if slug == "" {
-		return nil, fmt.Errorf("invalid topic slug")
+		return nil, fmt.Errorf("invalid topic name: generated slug is empty")
+	}
+
+	if strings.TrimSpace(title) == "" {
+		title = nameOrSlug
 	}
 
 	now := time.Now().UTC()
@@ -256,8 +267,16 @@ func SaveTopic(t *Topic) error {
 	return nil
 }
 
-func sanitizeSlug(s string) string {
+// Slugify converts any free-form topic name into a clean, filesystem-safe slug.
+func Slugify(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	reg := regexp.MustCompile(`[^a-z0-9-_]+`)
-	return reg.ReplaceAllString(s, "-")
+	s = reg.ReplaceAllString(s, "-")
+	regHyphens := regexp.MustCompile(`-+`)
+	s = regHyphens.ReplaceAllString(s, "-")
+	return strings.Trim(s, "-")
+}
+
+func sanitizeSlug(s string) string {
+	return Slugify(s)
 }

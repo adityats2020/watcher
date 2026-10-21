@@ -11,13 +11,12 @@ import (
 	"github.com/watcher-org/watcher/internal/ui/theme"
 )
 
-// NewTopicModal is the overlay form for creating topics and subtopics.
+// NewTopicModal is the overlay form for creating topics and subtopics with a single string.
 type NewTopicModal struct {
-	SlugInput   textinput.Model
-	TitleInput  textinput.Model
+	NameInput   textinput.Model
 	Parents     []*topic.Topic
 	ParentIdx   int // 0 = None (Root), 1..N = parents
-	ActiveField int // 0 = Slug, 1 = Title, 2 = Parent
+	ActiveField int // 0 = Name, 1 = Parent
 	Visible     bool
 	Width       int
 	Height      int
@@ -25,20 +24,14 @@ type NewTopicModal struct {
 
 // NewCreateTopicModal initializes the topic creation modal.
 func NewCreateTopicModal(existingTopics []*topic.Topic) NewTopicModal {
-	si := textinput.New()
-	si.Placeholder = "e.g. auth-oauth-pkce"
-	si.Focus()
-	si.Prompt = "Slug/ID:  "
-	si.CharLimit = 40
-
-	ti := textinput.New()
-	ti.Placeholder = "e.g. OAuth 2.0 PKCE Flow"
-	ti.Prompt = "Title:    "
-	ti.CharLimit = 60
+	ni := textinput.New()
+	ni.Placeholder = "e.g. OAuth 2.0 PKCE Flow, Redis Caching, or Payment Webhooks"
+	ni.Focus()
+	ni.Prompt = "Topic Name: "
+	ni.CharLimit = 80
 
 	return NewTopicModal{
-		SlugInput:   si,
-		TitleInput:  ti,
+		NameInput:   ni,
 		Parents:     existingTopics,
 		ParentIdx:   0,
 		ActiveField: 0,
@@ -53,20 +46,20 @@ func (m NewTopicModal) Update(msg tea.Msg) (NewTopicModal, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "tab", "down":
-			m.ActiveField = (m.ActiveField + 1) % 3
+			m.ActiveField = 1 - m.ActiveField
 			m.updateFocus()
 			return m, nil
 		case "shift+tab", "up":
-			m.ActiveField = (m.ActiveField + 2) % 3
+			m.ActiveField = 1 - m.ActiveField
 			m.updateFocus()
 			return m, nil
 		case "left":
-			if m.ActiveField == 2 && m.ParentIdx > 0 {
+			if m.ActiveField == 1 && m.ParentIdx > 0 {
 				m.ParentIdx--
 			}
 			return m, nil
 		case "right":
-			if m.ActiveField == 2 && m.ParentIdx < len(m.Parents) {
+			if m.ActiveField == 1 && m.ParentIdx < len(m.Parents) {
 				m.ParentIdx++
 			}
 			return m, nil
@@ -74,9 +67,7 @@ func (m NewTopicModal) Update(msg tea.Msg) (NewTopicModal, tea.Cmd) {
 	}
 
 	if m.ActiveField == 0 {
-		m.SlugInput, cmd = m.SlugInput.Update(msg)
-	} else if m.ActiveField == 1 {
-		m.TitleInput, cmd = m.TitleInput.Update(msg)
+		m.NameInput, cmd = m.NameInput.Update(msg)
 	}
 
 	return m, cmd
@@ -84,14 +75,9 @@ func (m NewTopicModal) Update(msg tea.Msg) (NewTopicModal, tea.Cmd) {
 
 func (m *NewTopicModal) updateFocus() {
 	if m.ActiveField == 0 {
-		m.SlugInput.Focus()
-		m.TitleInput.Blur()
-	} else if m.ActiveField == 1 {
-		m.SlugInput.Blur()
-		m.TitleInput.Focus()
+		m.NameInput.Focus()
 	} else {
-		m.SlugInput.Blur()
-		m.TitleInput.Blur()
+		m.NameInput.Blur()
 	}
 }
 
@@ -105,43 +91,56 @@ func (m NewTopicModal) SelectedParentID() string {
 
 // Render displays the styled creation modal box.
 func (m NewTopicModal) Render(termWidth, termHeight int) string {
-	modalWidth := 64
+	modalWidth := 68
 	if termWidth > 0 && modalWidth > termWidth-4 {
 		modalWidth = termWidth - 4
 	}
 
 	var sb strings.Builder
-	sb.WriteString(theme.TitleStyle.Render("✨ CREATE NEW TOPIC OR SUBTOPIC") + "\n\n")
+	modalTitle := "✨ CREATE NEW TOPIC"
+	if m.ParentIdx > 0 && m.ParentIdx <= len(m.Parents) {
+		modalTitle = fmt.Sprintf("✨ CREATE SUBTOPIC UNDER: %s", m.Parents[m.ParentIdx-1].DisplayTitle())
+	}
+	sb.WriteString(theme.TitleStyle.Render(modalTitle) + "\n\n")
 
-	// Field 0: Slug
-	slugStyle := theme.UnselectedRowStyle
+	// Field 0: Topic Name Input
+	nameStyle := theme.UnselectedRowStyle
 	if m.ActiveField == 0 {
-		slugStyle = theme.SelectedRowStyle
+		nameStyle = theme.SelectedRowStyle
 	}
-	sb.WriteString(slugStyle.Render(m.SlugInput.View()) + "\n\n")
+	sb.WriteString(nameStyle.Render(m.NameInput.View()) + "\n")
 
-	// Field 1: Title
-	titleStyle := theme.UnselectedRowStyle
-	if m.ActiveField == 1 {
-		titleStyle = theme.SelectedRowStyle
+	// Live Slug Preview
+	rawVal := strings.TrimSpace(m.NameInput.Value())
+	if rawVal != "" {
+		slug := topic.Slugify(rawVal)
+		var relDir string
+		if m.ParentIdx > 0 && m.ParentIdx <= len(m.Parents) {
+			relDir = fmt.Sprintf(".watcher/topics/%s/subtopics/%s/", m.Parents[m.ParentIdx-1].ID, slug)
+		} else {
+			relDir = fmt.Sprintf(".watcher/topics/%s/", slug)
+		}
+		slugHint := lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(fmt.Sprintf("  ↳ Slug ID: %s (%s)", slug, relDir))
+		sb.WriteString(slugHint + "\n\n")
+	} else {
+		sb.WriteString("\n")
 	}
-	sb.WriteString(titleStyle.Render(m.TitleInput.View()) + "\n\n")
 
-	// Field 2: Parent (Subtopic Selector)
+	// Field 1: Parent (Subtopic Selector)
 	parentName := "None (Create as Root Topic)"
 	if m.ParentIdx > 0 && m.ParentIdx <= len(m.Parents) {
 		parentName = "↳ Subtopic of: " + m.Parents[m.ParentIdx-1].DisplayTitle()
 	}
 
 	parentStyle := theme.UnselectedRowStyle
-	if m.ActiveField == 2 {
+	if m.ActiveField == 1 {
 		parentStyle = theme.SelectedRowStyle
 	}
-	parentRow := fmt.Sprintf("Parent:   ◄ %s ►", parentName)
+	parentRow := fmt.Sprintf("Parent:     ◄ %s ►", parentName)
 	sb.WriteString(parentStyle.Render(parentRow) + "\n\n")
 
 	sb.WriteString(strings.Repeat("─", modalWidth-4) + "\n")
-	sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("[Tab] Next Field  [◄/►] Change Parent  [Enter] Create  [Esc] Cancel"))
+	sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("[Enter] Create Topic  [Tab] Change Parent  [◄/►] Select Parent  [Esc] Cancel"))
 
 	modalBox := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).

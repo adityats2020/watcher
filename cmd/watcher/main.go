@@ -150,7 +150,7 @@ func cmdSwitch() {
 
 func cmdTopic() {
 	if len(os.Args) < 3 {
-		fmt.Println("Usage: watcher topic new <id> [--title \"Title\"] [--parent <id>]")
+		fmt.Println("Usage: watcher topic new <name> [--title \"Title\"] [--parent <id>]")
 		return
 	}
 
@@ -158,7 +158,7 @@ func cmdTopic() {
 	switch sub {
 	case "new":
 		fs := flag.NewFlagSet("topic new", flag.ExitOnError)
-		title := fs.String("title", "", "Topic title")
+		title := fs.String("title", "", "Topic title (defaults to topic name)")
 		parent := fs.String("parent", "", "Parent topic ID for subtopics")
 		tagsStr := fs.String("tags", "", "Comma-separated tags")
 
@@ -180,12 +180,13 @@ func cmdTopic() {
 
 		_ = fs.Parse(flagArgs)
 		if len(positional) < 1 {
-			fmt.Println("Usage: watcher topic new <id> [--title \"Title\"] [--parent <id>]")
+			fmt.Println("Usage: watcher topic new <name> [--title \"Title\"] [--parent <id>]")
 			os.Exit(1)
 		}
-		slug := positional[0]
-		if *title == "" {
-			*title = slug
+		name := positional[0]
+		titleStr := *title
+		if titleStr == "" {
+			titleStr = name
 		}
 
 		var tags []string
@@ -196,7 +197,7 @@ func cmdTopic() {
 		}
 
 		root := getRoot()
-		top, err := topic.CreateTopic(root, slug, *title, tags, *parent)
+		top, err := topic.CreateTopic(root, name, titleStr, tags, *parent)
 		if err != nil {
 			fmt.Printf("Error creating topic: %v\n", err)
 			os.Exit(1)

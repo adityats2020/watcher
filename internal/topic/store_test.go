@@ -58,6 +58,47 @@ func TestTopicCreateAndParse(t *testing.T) {
 	}
 }
 
+func TestTopicCreateSingleString(t *testing.T) {
+	tempDir, err := os.MkdirTemp("", "watcher-single-string-test-*")
+	if err != nil {
+		t.Fatalf("creating temp dir: %v", err)
+	}
+	defer os.RemoveAll(tempDir)
+
+	// User passes only "OAuth 2.0 PKCE Flow" as a single string
+	top, err := topic.CreateTopic(tempDir, "OAuth 2.0 PKCE Flow", "", nil, "")
+	if err != nil {
+		t.Fatalf("creating topic with single string: %v", err)
+	}
+
+	if top.ID != "oauth-2-0-pkce-flow" {
+		t.Errorf("expected auto-generated slug 'oauth-2-0-pkce-flow', got '%s'", top.ID)
+	}
+	if top.Title != "OAuth 2.0 PKCE Flow" {
+		t.Errorf("expected Title 'OAuth 2.0 PKCE Flow', got '%s'", top.Title)
+	}
+}
+
+func TestSlugify(t *testing.T) {
+	cases := []struct {
+		input    string
+		expected string
+	}{
+		{"OAuth 2.0 PKCE Flow", "oauth-2-0-pkce-flow"},
+		{"fix-redis-crash", "fix-redis-crash"},
+		{"  Refactor Payment Gateways!  ", "refactor-payment-gateways"},
+		{"Feature/User-Profile_V2", "feature-user-profile_v2"},
+		{"---multiple---dashes---", "multiple-dashes"},
+	}
+
+	for _, c := range cases {
+		actual := topic.Slugify(c.input)
+		if actual != c.expected {
+			t.Errorf("Slugify(%q) = %q; expected %q", c.input, actual, c.expected)
+		}
+	}
+}
+
 func TestFindWatcherRoot(t *testing.T) {
 	tempDir, err := os.MkdirTemp("", "watcher-root-test-*")
 	if err != nil {

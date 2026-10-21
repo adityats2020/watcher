@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/watcher-org/watcher/internal/topic"
 )
 
 const StaticAgentsMarkdown = `# AGENTS.md
@@ -52,7 +54,7 @@ func EnsureStaticSteeringFiles(rootDir string) error {
 	return nil
 }
 
-// InitWatcherWorkspace initializes .watcher directory structure in rootDir.
+// InitWatcherWorkspace initializes .watcher directory structure in rootDir and scaffolds a starter topic if empty.
 func InitWatcherWorkspace(rootDir string) error {
 	watcherDir := filepath.Join(rootDir, ".watcher")
 	for _, sub := range []string{"topics", "history", "locks"} {
@@ -61,5 +63,19 @@ func InitWatcherWorkspace(rootDir string) error {
 		}
 	}
 
-	return EnsureStaticSteeringFiles(rootDir)
+	if err := EnsureStaticSteeringFiles(rootDir); err != nil {
+		return err
+	}
+
+	// Auto-scaffold starter dogfood topic if no topics exist yet
+	topicsDir := filepath.Join(watcherDir, "topics")
+	entries, err := os.ReadDir(topicsDir)
+	if err == nil && len(entries) == 0 {
+		top, err := topic.CreateTopic(rootDir, "getting-started", "Quickstart & Topic Guide", []string{"onboarding", "tutorial"}, "")
+		if err == nil {
+			_ = SetActiveTopic(rootDir, top)
+		}
+	}
+
+	return nil
 }

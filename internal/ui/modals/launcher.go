@@ -19,10 +19,16 @@ type AgentOption struct {
 	Args        []string
 }
 
+// IsAvailable checks if the command executable exists in PATH.
+func (a AgentOption) IsAvailable() bool {
+	_, err := exec.LookPath(a.Command)
+	return err == nil
+}
+
 var DefaultAgents = []AgentOption{
 	{
 		Name:        "Claude Code (Anthropic CLI)",
-		Description: "Deep repository reasoning and multi-package architectural planning",
+		Description: "Deep repository reasoning and multi-turn architectural planning",
 		Command:     "claude",
 		Args:        []string{},
 	},
@@ -30,13 +36,19 @@ var DefaultAgents = []AgentOption{
 		Name:        "Antigravity CLI (agy)",
 		Description: "Multi-agent orchestration and large-scale AST refactoring",
 		Command:     "agy",
-		Args:        []string{"run"},
+		Args:        []string{},
 	},
 	{
-		Name:        "OpenAI Codex CLI",
+		Name:        "Google Gemini CLI (gemini)",
+		Description: "Official Google Gemini terminal assistant",
+		Command:     "gemini",
+		Args:        []string{},
+	},
+	{
+		Name:        "OpenAI Codex CLI (codex)",
 		Description: "Autonomous script execution, batch tasks, and test repair",
 		Command:     "codex",
-		Args:        []string{"exec"},
+		Args:        []string{},
 	},
 	{
 		Name:        "Custom Shell / Subshell",
@@ -59,6 +71,7 @@ type LauncherModal struct {
 	SelectedIdx int
 	Agents      []AgentOption
 	Visible     bool
+	ErrorMsg    string
 	Width       int
 	Height      int
 }
@@ -75,7 +88,7 @@ func NewLauncherModal(t *topic.Topic) LauncherModal {
 
 // Render renders the launcher modal box.
 func (m LauncherModal) Render(termWidth, termHeight int) string {
-	modalWidth := 68
+	modalWidth := 72
 	if termWidth > 0 && modalWidth > termWidth-4 {
 		modalWidth = termWidth - 4
 	}
@@ -91,7 +104,15 @@ func (m LauncherModal) Render(termWidth, termHeight int) string {
 	sb.WriteString("Steering:     AGENTS.md -> .watcher/active/topic.md\n")
 	sb.WriteString(strings.Repeat("─", modalWidth-4) + "\n\n")
 
-	sb.WriteString("Select AI tool to orchestrate:\n\n")
+	if m.ErrorMsg != "" {
+		errBox := lipgloss.NewStyle().
+			Foreground(lipgloss.Color("#EF4444")).
+			Bold(true).
+			Render("⚠️ " + m.ErrorMsg)
+		sb.WriteString(errBox + "\n\n")
+	}
+
+	sb.WriteString("Select AI tool to take over the terminal window:\n\n")
 
 	for i, a := range m.Agents {
 		cursor := "  "
@@ -100,12 +121,20 @@ func (m LauncherModal) Render(termWidth, termHeight int) string {
 			cursor = "● "
 			style = theme.SelectedRowStyle
 		}
-		row := fmt.Sprintf("%s[%d] %s\n      %s", cursor, i+1, a.Name, lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(a.Description))
+
+		var availBadge string
+		if a.IsAvailable() {
+			availBadge = lipgloss.NewStyle().Foreground(theme.MintActive).Bold(true).Render("[✓ Ready]")
+		} else {
+			availBadge = lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("[✗ Not Found]")
+		}
+
+		row := fmt.Sprintf("%s[%d] %-36s %s\n      %s", cursor, i+1, a.Name, availBadge, lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(a.Description))
 		sb.WriteString(style.Render(row) + "\n\n")
 	}
 
 	sb.WriteString(strings.Repeat("─", modalWidth-4) + "\n")
-	sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("[Enter/1-4] Launch   [Esc] Cancel"))
+	sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("[Enter/1-5] Launch Session in Terminal   [Esc] Cancel"))
 
 	modalStyle := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).

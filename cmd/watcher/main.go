@@ -4,10 +4,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/watcher-org/watcher/internal/checkpoint"
+	"github.com/watcher-org/watcher/internal/session"
 	"github.com/watcher-org/watcher/internal/steering"
 	"github.com/watcher-org/watcher/internal/topic"
 	"github.com/watcher-org/watcher/internal/ui"
@@ -37,6 +40,8 @@ func main() {
 		cmdStatusline()
 	case "install":
 		cmdInstall()
+	case "launch", "run":
+		cmdLaunch()
 	case "help", "--help", "-h":
 		printHelp()
 	default:
@@ -281,6 +286,67 @@ func cmdInstall() {
 	}
 }
 
+func cmdLaunch() {
+	agent := "claude"
+	if len(os.Args) > 2 && !strings.HasPrefix(os.Args[2], "-") {
+		agent = os.Args[2]
+	}
+
+	root := getRoot()
+	t, err := steering.GetActiveTopic(root)
+	if err != nil || t == nil {
+		fmt.Println("Error: No active topic selected. Run 'watcher switch <topic>' or create one first.")
+		os.Exit(1)
+	}
+
+	execPath, err := exec.LookPath(agent)
+	if err != nil {
+		fmt.Printf("Error: Command '%s' is not installed or not in PATH.\n", agent)
+		if agent == "claude" {
+			fmt.Println("To install Claude Code, run: npm install -g @anthropic-ai/claude-code")
+		} else if agent == "gemini" {
+			fmt.Println("To install Gemini CLI, run: npm install -g @google/gemini-cli")
+		}
+		os.Exit(1)
+	}
+
+	// Snapshot topic before session
+	mut := checkpoint.NewMutator()
+	_, _ = mut.CreateSnapshot(root, t)
+
+	// Record session in JSONL lineage ledger
+	_ = session.RecordSession(root, t.ID, session.SessionRecord{
+		SessionID: fmt.Sprintf("session-%d", time.Now().Unix()),
+		TopicID:   t.ID,
+		Agent:     agent,
+		Trigger:   "cli-launch",
+	})
+
+	fmt.Printf("\n◈ WATCHER: Handing over terminal to %s...\n", agent)
+	fmt.Printf("  Active Topic: %s (%s)\n", t.ID, t.DisplayTitle())
+	fmt.Printf("  Topic File:   %s\n", t.FilePath)
+	fmt.Printf("  Steering:     AGENTS.md -> .watcher/active/topic.md\n")
+	fmt.Println(strings.Repeat("─", 64))
+
+	cmd := exec.Command(execPath)
+	cmd.Dir = root
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Env = append(os.Environ(),
+		fmt.Sprintf("WATCHER_TOPIC_ID=%s", t.ID),
+		fmt.Sprintf("WATCHER_TOPIC_PATH=%s", t.FilePath),
+	)
+
+	runErr := cmd.Run()
+	fmt.Println(strings.Repeat("─", 64))
+	if runErr != nil {
+		fmt.Printf("◈ WATCHER: %s session ended with: %v\n", agent, runErr)
+	} else {
+		fmt.Printf("◈ WATCHER: %s session completed cleanly. Knowledge base refreshed.\n", agent)
+	}
+}
+
 func printHelp() {
 	fmt.Println(`◈ watcher - The Topic Cockpit for AI Workflows
 
@@ -289,8 +355,9 @@ USAGE:
   watcher init               Initialize .watcher and static AGENTS.md in current dir
   watcher current            Print active topic ID
   watcher switch <topic-id>  Switch active topic without dirtying Git
-  watcher topic new <id>     Create a new topic or subtopic
-  watcher checkpoint -m ".." Append a checkpoint to the active topic
+  watcher launch [agent]     Launch AI agent in terminal with active topic context (e.g. claude, agy, gemini)
+  watcher topic new <name>   Create a new topic or subtopic
+  checkpoint -m ".."         Append a checkpoint to the active topic
   watcher status             Show current topic status
   watcher statusline         Print fast single-line status for tmux/cmux
   watcher install --global   Install steering rules into Claude, Antigravity, and Codex`)

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -270,25 +271,31 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switch msg.String() {
 			case "esc", "q":
 				m.ShowLauncher = false
+				m.Launcher.ErrorMsg = ""
 				return m, nil
 			case "up", "k":
 				if m.Launcher.SelectedIdx > 0 {
 					m.Launcher.SelectedIdx--
+					m.Launcher.ErrorMsg = ""
 				}
 				return m, nil
 			case "down", "j":
 				if m.Launcher.SelectedIdx < len(m.Launcher.Agents)-1 {
 					m.Launcher.SelectedIdx++
+					m.Launcher.ErrorMsg = ""
 				}
 				return m, nil
-			case "1", "2", "3", "4":
+			case "1", "2", "3", "4", "5":
 				idx := int(msg.Runes[0] - '1')
 				if idx >= 0 && idx < len(m.Launcher.Agents) {
 					m.Launcher.SelectedIdx = idx
-					return m, m.launchAgent()
+					m.Launcher.ErrorMsg = ""
+					cmd := m.launchAgent()
+					return m, cmd
 				}
 			case "enter":
-				return m, m.launchAgent()
+				cmd := m.launchAgent()
+				return m, cmd
 			}
 			return m, nil
 		}
@@ -488,7 +495,17 @@ func findEditor(filePath string) *exec.Cmd {
 }
 
 func (m *Model) launchAgent() tea.Cmd {
+	if m.Launcher.SelectedIdx >= len(m.Launcher.Agents) {
+		return nil
+	}
+	selected := m.Launcher.Agents[m.Launcher.SelectedIdx]
+	if !selected.IsAvailable() {
+		m.Launcher.ErrorMsg = fmt.Sprintf("'%s' is not installed or not in PATH.", selected.Command)
+		return nil
+	}
+
 	m.ShowLauncher = false
+	m.Launcher.ErrorMsg = ""
 	curr := m.selectedTopic()
 	if curr == nil {
 		return nil
@@ -507,9 +524,9 @@ func (m *Model) launchAgent() tea.Cmd {
 	)
 
 	_ = session.RecordSession(m.RootDir, curr.ID, session.SessionRecord{
-		SessionID: "manual-session",
+		SessionID: fmt.Sprintf("session-%d", time.Now().Unix()),
 		TopicID:   curr.ID,
-		Agent:     m.Launcher.Agents[m.Launcher.SelectedIdx].Name,
+		Agent:     selected.Name,
 		Trigger:   "launch",
 	})
 

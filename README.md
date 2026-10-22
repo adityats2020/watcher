@@ -1,15 +1,9 @@
-![Watcher Logo](assets/logo-banner.png)
-
-# ╰>·_╯ watcher
-
-### **Mission Control for Parallel AI Threads.**
-
-**Stop hoarding 20 terminal tabs out of fear of losing a session.**  
-Organize every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
+![Watcher Hero Banner](assets/hero-banner.png)
 
 [![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
 
-![Watcher Hero Banner](assets/hero-banner.svg)
+**Stop hoarding 20 terminal tabs out of fear of losing a session.**  
+Organize every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
 
 ---
 

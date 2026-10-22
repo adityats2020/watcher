@@ -472,7 +472,7 @@ func (m *Model) adjustTreeScroll() {
 	if bodyHeight < 5 {
 		bodyHeight = 5
 	}
-	visibleRows := bodyHeight - 8
+	visibleRows := bodyHeight - 10
 	if visibleRows < 1 {
 		visibleRows = 1
 	}
@@ -661,7 +661,7 @@ func (m Model) renderTreeContent(width, height int) string {
 	var sb strings.Builder
 	sb.WriteString(theme.RenderBannerLogo() + "\n")
 	sb.WriteString(lipgloss.NewStyle().Foreground(theme.BorderInactive).Render(strings.Repeat("─", max(10, width-4))) + "\n")
-	visibleRows := height - 8
+	visibleRows := height - 10
 
 	title := fmt.Sprintf("📁 WORKSPACE TOPICS & TREE (%d items)", len(m.TreeItems))
 	sb.WriteString(lipgloss.NewStyle().Bold(true).Foreground(theme.ElectricCyan).Render(title) + "\n\n")

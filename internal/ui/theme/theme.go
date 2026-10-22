@@ -242,16 +242,84 @@ func RenderInlineLogo() string {
 	return frame.Render("╰") + eyes.Render(">·_") + frame.Render("╯") + " " + frame.Render("WATCHER")
 }
 
-// RenderBannerLogo renders the 3-line Butterfly-W mask with '>' left eye and '_' right eye
+// butterflyBitmap is the 24x12 sub-pixel matrix sampled directly from the Watcher Butterfly-W (>_ ) logo.
+// '1' = Butterfly-W wing frame (PrimaryViolet), '2' = '> _' prompt eyes (ElectricCyan), '.' = background.
+var butterflyBitmap = [12]string{
+	"111..................111",
+	".111111111....111111111.",
+	"..11.....111111.....11..",
+	"..11..2....11.......11..",
+	"..11...2...11.......11..",
+	"..11....2..11.......11..",
+	"..11...2...11.2222..11..",
+	"..11..2....11.......11..",
+	"...11.....1111.....11...",
+	"....11...11..11...11....",
+	".....11111....11111.....",
+	"......111......111......",
+}
+
+func renderHalfBlockRow(topRow, botRow string, cFrame, cEye lipgloss.AdaptiveColor) string {
+	var sb strings.Builder
+	for i := 0; i < len(topRow) && i < len(botRow); i++ {
+		t := topRow[i]
+		b := botRow[i]
+		switch {
+		case t == '.' && b == '.':
+			sb.WriteString(" ")
+		case t == b:
+			col := cFrame
+			if t == '2' {
+				col = cEye
+			}
+			sb.WriteString(lipgloss.NewStyle().Foreground(col).Render("█"))
+		case t != '.' && b == '.':
+			col := cFrame
+			if t == '2' {
+				col = cEye
+			}
+			sb.WriteString(lipgloss.NewStyle().Foreground(col).Render("▀"))
+		case t == '.' && b != '.':
+			col := cFrame
+			if b == '2' {
+				col = cEye
+			}
+			sb.WriteString(lipgloss.NewStyle().Foreground(col).Render("▄"))
+		default:
+			fg := cFrame
+			if t == '2' {
+				fg = cEye
+			}
+			bg := cFrame
+			if b == '2' {
+				bg = cEye
+			}
+			sb.WriteString(lipgloss.NewStyle().Foreground(fg).Background(bg).Render("▀"))
+		}
+	}
+	return sb.String()
+}
+
+// RenderBannerLogo renders the 6-line half-block Butterfly-W mask with '>' left eye and '_' right eye
 // alongside the Watcher brand header, dynamically styled by the active theme.
 func RenderBannerLogo() string {
 	w := lipgloss.NewStyle().Bold(true).Foreground(PrimaryViolet)
 	e := lipgloss.NewStyle().Bold(true).Foreground(ElectricCyan)
 	muted := lipgloss.NewStyle().Foreground(SlateMuted)
 
-	line1 := w.Render("╲───╮ ╭───╱") + "  " + w.Render("WATCHER") + " " + e.Render("v1.0")
-	line2 := w.Render(" ╲") + e.Render(">") + w.Render(" │ │ ") + e.Render("_") + w.Render("╱ ") + "  " + muted.Render("Parallel AI Thread Cockpit")
-	line3 := w.Render("  ╰─╯ ╰─╯  ") + "  " + muted.Render(fmt.Sprintf("Theme: %s [t]", CurrentTheme().Name))
+	labels := [6]string{
+		"",
+		"  " + w.Render("WATCHER") + " " + e.Render("v1.0"),
+		"  " + muted.Render("Parallel AI Thread"),
+		"  " + muted.Render("Mission Control"),
+		"  " + muted.Render(fmt.Sprintf("Theme: %s [t]", CurrentTheme().Name)),
+		"",
+	}
 
-	return line1 + "\n" + line2 + "\n" + line3
+	var lines []string
+	for r := 0; r < 6; r++ {
+		art := renderHalfBlockRow(butterflyBitmap[r*2], butterflyBitmap[r*2+1], PrimaryViolet, ElectricCyan)
+		lines = append(lines, art+labels[r])
+	}
+	return strings.Join(lines, "\n")
 }

@@ -1,46 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B0E14"/>
-      <stop offset="100%" stop-color="#131824"/>
-    </linearGradient>
-    <linearGradient id="owlGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#8B5CF6"/>
-      <stop offset="55%" stop-color="#06B6D4"/>
-      <stop offset="100%" stop-color="#10B981"/>
-    </linearGradient>
-    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="4" result="blur"/>
-      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-    </filter>
-  </defs>
+  <!-- Matte Carbon App Squircle (Industrial Rams / Teenage Engineering Aesthetic) -->
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="#161615" stroke="#262624" stroke-width="3"/>
 
-  <!-- Minimalist App Squircle -->
-  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#bgGrad)" stroke="#1E293B" stroke-width="3"/>
+  <!-- Enclosed Butterfly 'W' Mask (Warm Bone Titanium #F4F0EA) -->
+  <!-- Left Wing Loop -->
+  <path d="M 128 112
+           C 118 86, 88 86, 54 82
+           C 66 96, 66 110, 68 134
+           C 72 174, 96 196, 114 176
+           C 122 166, 128 142, 128 112 Z"
+        fill="none" stroke="#F4F0EA" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- Upper Head Dome Arch -->
-  <path d="M 76 74 Q 128 42 180 74" fill="none" stroke="url(#owlGrad)" stroke-width="8" stroke-linecap="round"/>
+  <!-- Right Wing Loop -->
+  <path d="M 128 112
+           C 138 86, 168 86, 202 82
+           C 190 96, 190 110, 188 134
+           C 184 174, 160 196, 142 176
+           C 134 166, 128 142, 128 112 Z"
+        fill="none" stroke="#F4F0EA" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- Outer Geometric Owl Head Contour -->
-  <path d="M 48 56 L 68 94 C 48 126 56 178 96 204 L 128 220 L 160 204 C 200 178 208 126 188 94 L 208 56"
-        fill="none" stroke="url(#owlGrad)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Left Eye: '>' Terminal Chevron (Signal Vermilion #FF5500) -->
+  <polyline points="92,112 108,126 92,140"
+            fill="none" stroke="#FF5500" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- Signature 'W' Crown & Visor Brow -->
-  <polyline points="48,56 96,112 128,74 160,112 208,56"
-            fill="none" stroke="url(#owlGrad)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" filter="url(#softGlow)"/>
-
-  <!-- Visor Eye Mask Frame -->
-  <path d="M 68 96 L 128 118 L 188 96 C 196 132 184 166 154 172 L 128 144 L 102 172 C 72 166 60 132 68 96 Z"
-        fill="#0D111A" stroke="url(#owlGrad)" stroke-width="6" stroke-linejoin="round"/>
-
-  <!-- Left Eye: '>' Terminal Chevron -->
-  <polyline points="82,118 102,132 82,146"
-            fill="none" stroke="#06B6D4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" filter="url(#softGlow)"/>
-
-  <!-- Right Eye: '_' Terminal Underscore -->
-  <line x1="150" y1="142" x2="176" y2="142"
-        stroke="#10B981" stroke-width="8" stroke-linecap="round" filter="url(#softGlow)"/>
-
-  <!-- Center Geometric Diamond Beak -->
-  <polygon points="128,144 138,162 128,180 118,162" fill="none" stroke="url(#owlGrad)" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Right Eye: '_' Terminal Underscore (Signal Vermilion #FF5500) -->
+  <line x1="146" y1="138" x2="170" y2="138"
+        stroke="#FF5500" stroke-width="9" stroke-linecap="round"/>
 </svg>

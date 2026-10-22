@@ -135,39 +135,15 @@ func (m *Model) refreshPreview() {
 
 	case ItemTypeSession:
 		if item.SessionRec != nil {
-			var sb strings.Builder
-			sb.WriteString(theme.TitleStyle.Render("🕒 SESSION DETAILS & TRANSCRIPT") + "\n\n")
-			sb.WriteString(fmt.Sprintf("Topic:     %s\n", item.Topic.DisplayTitle()))
-			sb.WriteString(fmt.Sprintf("Agent:     %s\n", item.SessionRec.Agent))
-			sb.WriteString(fmt.Sprintf("Trigger:   %s\n", item.SessionRec.Trigger))
-			sb.WriteString(fmt.Sprintf("Started:   %s\n", item.SessionRec.StartedAt.Format("2006-01-02 15:04:05")))
-			sb.WriteString(fmt.Sprintf("Turns:     %d\n", item.SessionRec.Turns))
-			if item.SessionRec.ParentID != "" {
-				sb.WriteString(fmt.Sprintf("Parent:    %s (/clear lineage)\n", item.SessionRec.ParentID))
-			}
-			if item.SessionRec.Summary != "" {
-				sb.WriteString(fmt.Sprintf("Summary:   %s\n", item.SessionRec.Summary))
-			}
-			sb.WriteString("\n" + strings.Repeat("─", 60) + "\n\n")
+			messages, _ := session.GetRecentMessages(m.RootDir, item.Topic.ID, item.SessionRec.SessionID, 8)
+			markdown := session.FormatSessionMarkdown(item.Topic.DisplayTitle(), item.SessionRec, messages)
 
-			// Check if transcript file exists to preview turns
-			transDir, err := session.GetClaudeProjectTranscriptsDir(m.RootDir)
-			if err == nil {
-				jsonlPath := filepath.Join(transDir, item.SessionRec.SessionID+".jsonl")
-				if data, err := os.ReadFile(jsonlPath); err == nil {
-					sb.WriteString(fmt.Sprintf("Transcript Preview (%d bytes on disk):\n\n", len(data)))
-					lines := strings.Split(string(data), "\n")
-					maxLines := 25
-					if len(lines) < maxLines {
-						maxLines = len(lines)
-					}
-					for i := 0; i < maxLines; i++ {
-						sb.WriteString(lines[i] + "\n")
-					}
-				}
+			rendered, err := m.GlamourRender.Render(markdown)
+			if err != nil {
+				m.Viewport.SetContent(markdown)
+			} else {
+				m.Viewport.SetContent(rendered)
 			}
-
-			m.Viewport.SetContent(sb.String())
 		}
 
 	case ItemTypeFile:

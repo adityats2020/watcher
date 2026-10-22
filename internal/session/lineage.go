@@ -9,17 +9,25 @@ import (
 	"time"
 )
 
+// SessionMessage captures a conversational turn.
+type SessionMessage struct {
+	Role      string `json:"role"` // "user", "assistant", "system", "tool"
+	Content   string `json:"content"`
+	Timestamp string `json:"timestamp,omitempty"`
+}
+
 // SessionRecord captures metadata and lineage for an AI CLI session.
 type SessionRecord struct {
-	SessionID string    `json:"session_id"`
-	ParentID  string    `json:"parent_id,omitempty"`
-	TopicID   string    `json:"topic_id"`
-	Agent     string    `json:"agent"`
-	Trigger   string    `json:"trigger"` // "launch", "clear", "resume"
-	StartedAt time.Time `json:"started_at"`
-	EndedAt   time.Time `json:"ended_at,omitempty"`
-	Turns     int       `json:"turns,omitempty"`
-	Summary   string    `json:"summary,omitempty"`
+	SessionID string           `json:"session_id"`
+	ParentID  string           `json:"parent_id,omitempty"`
+	TopicID   string           `json:"topic_id"`
+	Agent     string           `json:"agent"`
+	Trigger   string           `json:"trigger"` // "launch", "clear", "resume"
+	StartedAt time.Time        `json:"started_at"`
+	EndedAt   time.Time        `json:"ended_at,omitempty"`
+	Turns     int              `json:"turns,omitempty"`
+	Summary   string           `json:"summary,omitempty"`
+	Messages  []SessionMessage `json:"messages,omitempty"`
 }
 
 // RecordSession appends a session entry to .watcher/topics/<topic-id>/sessions.jsonl.

@@ -354,3 +354,52 @@ func TestTUIEnterOnSessionResumesSession(t *testing.T) {
 		t.Errorf("expected [--conversation 9903fa08-...], got %v", m.PendingLaunch.Agent.Args)
 	}
 }
+
+func TestTUILongMarkdownNeverScrollsOrSwallowsLogo(t *testing.T) {
+	tempDir := setupTestWorkspace(t)
+	defer os.RemoveAll(tempDir)
+
+	// Write a huge markdown file with 300 lines and very wide unwrapped URLs/tables
+	var huge strings.Builder
+	huge.WriteString("# Huge Document\n\n")
+	for i := 0; i < 300; i++ {
+		huge.WriteString("| Col1 | Col2 | https://example.com/very/long/unbreakable/url/segment/that/exceeds/panel/width/by/far/1234567890 |\n")
+	}
+	mdPath := tempDir + "/.watcher/topics/auth-system/topic.md"
+	_ = os.WriteFile(mdPath, []byte(huge.String()), 0644)
+
+	m, err := ui.NewModel(tempDir)
+	if err != nil {
+		t.Fatalf("NewModel failed: %v", err)
+	}
+
+	// Simulate an 85x24 terminal where right panel is narrow (~50 cols)
+	newM, _ := m.Update(tea.WindowSizeMsg{Width: 85, Height: 24})
+	m = newM.(ui.Model)
+
+	// Navigate to the topic.md file item
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeFile && strings.HasSuffix(itm.FilePath, "topic.md") {
+			m.SelectedIdx = i
+			break
+		}
+	}
+	// Trigger refresh by pressing down/up
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m = newM.(ui.Model)
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m = newM.(ui.Model)
+
+	view := m.View()
+	lines := strings.Split(view, "\n")
+
+	// Total rendered lines must NEVER exceed terminal Height (24), preventing terminal scroll
+	if len(lines) > 24 {
+		t.Errorf("expected view height <= 24 lines to prevent scrolling off-screen, got %d lines", len(lines))
+	}
+
+	// Butterfly-W logo top line must remain visible near the top of the screen (line index 2)
+	if !strings.Contains(view, "╭─────╮ ╭─────╮") {
+		t.Errorf("expected Butterfly-W logo to remain visible when previewing huge markdown file")
+	}
+}

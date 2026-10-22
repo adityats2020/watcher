@@ -120,6 +120,7 @@ func (m Model) selectedTopic() *topic.Topic {
 }
 
 func (m *Model) refreshPreview() {
+	m.Viewport.GotoTop()
 	item := m.selectedItem()
 	if item == nil {
 		m.Viewport.SetContent("No topic selected. Press 'n' or select '➕ Create New Topic'.")
@@ -181,14 +182,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if treeWidth < 34 {
 			treeWidth = 34
 		}
-		previewWidth := m.Width - treeWidth - 4
+		previewWidth := m.Width - treeWidth - 6
+		if previewWidth < 24 {
+			previewWidth = 24
+		}
 		bodyHeight := m.Height - 5
 		if bodyHeight < 10 {
 			bodyHeight = 10
 		}
 
-		m.Viewport.Width = previewWidth
+		innerPreviewWidth := max(20, previewWidth-4)
+		m.Viewport.Width = innerPreviewWidth
 		m.Viewport.Height = bodyHeight
+
+		if r, err := glamour.NewTermRenderer(
+			glamour.WithStandardStyle("dark"),
+			glamour.WithWordWrap(max(20, innerPreviewWidth-2)),
+		); err == nil {
+			m.GlamourRender = r
+		}
+
+		m.adjustTreeScroll()
 		m.refreshPreview()
 
 	case sessionExitMsg:
@@ -568,13 +582,20 @@ func (m Model) View() string {
 	if treeWidth < 34 {
 		treeWidth = 34
 	}
-	previewWidth := m.Width - treeWidth - 4
+	previewWidth := m.Width - treeWidth - 6
+	if previewWidth < 24 {
+		previewWidth = 24
+	}
 	bodyHeight := m.Height - 5
 	if bodyHeight < 10 {
 		bodyHeight = 10
 	}
 
-	treeContent := m.renderTreeContent(treeWidth, bodyHeight)
+	innerTreeWidth := max(16, treeWidth-2)
+	innerPreviewWidth := max(20, previewWidth-2)
+
+	treeContent := clampPanelContent(m.renderTreeContent(treeWidth, bodyHeight), innerTreeWidth, bodyHeight)
+	previewContent := clampPanelContent(m.Viewport.View(), innerPreviewWidth, bodyHeight)
 
 	treeBorder := theme.InactivePanelBorder
 	previewBorder := theme.InactivePanelBorder
@@ -584,14 +605,34 @@ func (m Model) View() string {
 		previewBorder = theme.ActivePanelBorder
 	}
 
-	leftPanel := treeBorder.Width(treeWidth).Height(bodyHeight).Render(treeContent)
-	rightPanel := previewBorder.Width(previewWidth).Height(bodyHeight).Render(m.Viewport.View())
+	leftPanel := treeBorder.Width(treeWidth).Height(bodyHeight).MaxHeight(bodyHeight + 2).Render(treeContent)
+	rightPanel := previewBorder.Width(previewWidth).Height(bodyHeight).MaxHeight(bodyHeight + 2).Render(previewContent)
 
 	body := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, "  ", rightPanel)
 
 	footer := m.renderFooter()
 
 	return lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
+}
+
+// clampPanelContent ensures every line fits within maxWidth (preventing Lipgloss line-wrap)
+// and that the total line count is strictly equal to exactHeight so panels never shift vertically.
+func clampPanelContent(content string, maxWidth, exactHeight int) string {
+	if exactHeight < 1 {
+		exactHeight = 1
+	}
+	content = strings.ReplaceAll(content, "\r\n", "\n")
+	rawLines := strings.Split(content, "\n")
+	lineClamp := lipgloss.NewStyle().MaxWidth(maxWidth)
+
+	out := make([]string, 0, exactHeight)
+	for i := 0; i < len(rawLines) && len(out) < exactHeight; i++ {
+		out = append(out, lineClamp.Render(rawLines[i]))
+	}
+	for len(out) < exactHeight {
+		out = append(out, "")
+	}
+	return strings.Join(out, "\n")
 }
 
 func (m Model) renderHeader() string {

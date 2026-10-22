@@ -1,24 +1,15 @@
-<div align="center">
+![Watcher Logo](assets/logo-banner.png)
 
-<img src="assets/logo.png" alt="Watcher Logo" width="180" />
-
-# ◈ watcher
+# ╰>·_╯ watcher
 
 ### **Mission Control for Parallel AI Threads.**
 
 **Stop hoarding 20 terminal tabs out of fear of losing a session.**  
 Organize every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
 
-[![Go Version](https://img.shields.io/badge/Go-1.22+-00ADD8?style=flat-square&logo=go)](https://go.dev)
-[![TUI](https://img.shields.io/badge/TUI-Bubbletea_%2B_Lipgloss-7C3AED?style=flat-square)](#)
-[![Agents](https://img.shields.io/badge/Agents-Claude_%7C_Antigravity_%7C_Gemini_%7C_Codex_%7C_Copilot-06B6D4?style=flat-square)](#)
-[![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
+[![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
 
-<br />
-
-<img src="assets/hero-banner.svg" alt="Watcher Hero Banner" width="100%" />
-
-</div>
+![Watcher Hero Banner](assets/hero-banner.svg)
 
 ---
 

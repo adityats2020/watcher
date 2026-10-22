@@ -266,7 +266,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.Launcher.ErrorMsg = ""
 				}
 				return m, nil
-			case "1", "2", "3", "4", "5", "6":
+			case "1", "2", "3", "4", "5":
 				idx := int(msg.Runes[0] - '1')
 				if idx >= 0 && idx < len(m.Launcher.Agents) {
 					m.Launcher.SelectedIdx = idx

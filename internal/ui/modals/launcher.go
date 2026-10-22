@@ -3,7 +3,6 @@ package modals
 import (
 	"fmt"
 	"os/exec"
-	"runtime"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -56,19 +55,6 @@ var DefaultAgents = []AgentOption{
 		Command:     "copilot",
 		Args:        []string{},
 	},
-	{
-		Name:        "Custom Shell / Subshell",
-		Description: "Open subshell with $WATCHER_TOPIC_PATH active",
-		Command:     defaultShell(),
-		Args:        []string{},
-	},
-}
-
-func defaultShell() string {
-	if runtime.GOOS == "windows" {
-		return "powershell.exe"
-	}
-	return "bash"
 }
 
 // LauncherModal represents the agent launch overlay.

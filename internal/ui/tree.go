@@ -112,12 +112,16 @@ func appendTopicChildren(rootDir string, t *topic.Topic, depth int, items []Tree
 	records, _ := session.ListSessions(rootDir, t.ID)
 	for i := len(records) - 1; i >= 0; i-- {
 		rec := records[i]
+		turns := rec.Turns
+		if turns == 0 && len(rec.Messages) > 0 {
+			turns = len(rec.Messages)
+		}
 		items = append(items, TreeItem{
 			Type:       ItemTypeSession,
 			Topic:      t,
 			SessionRec: &rec,
 			Depth:      depth,
-			FileName:   fmt.Sprintf("🕒 %s (%s, %d turns)", rec.StartedAt.Format("Jan 02 15:04"), rec.Agent, rec.Turns),
+			FileName:   fmt.Sprintf("🕒 %s (%s, %d turns)", rec.StartedAt.Local().Format("Jan 02 15:04"), rec.Agent, turns),
 		})
 	}
 

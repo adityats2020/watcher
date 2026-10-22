@@ -7,15 +7,119 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // GetRecentMessages retrieves the last N conversational messages from disk or sessions.jsonl.
 func GetRecentMessages(rootDir, topicID, sessionID string, maxCount int) ([]SessionMessage, error) {
 	if maxCount <= 0 {
-		maxCount = 6
+		maxCount = 8
 	}
 
-	// 1. Check for dedicated transcript files
+	// 1. Check embedded messages or linked transcript in sessions.jsonl first
+	records, err := ListSessions(rootDir, topicID)
+	if err == nil {
+		for _, r := range records {
+			if r.SessionID == sessionID {
+				if r.TranscriptPath != "" {
+					if msgs, err := parseTranscriptFile(r.TranscriptPath); err == nil && len(msgs) > 0 {
+						if len(msgs) > maxCount {
+							return msgs[len(msgs)-maxCount:], nil
+						}
+						return msgs, nil
+					}
+				}
+				if len(r.Messages) > 0 {
+					msgs := r.Messages
+					if len(msgs) > maxCount {
+						return msgs[len(msgs)-maxCount:], nil
+					}
+					return msgs, nil
+				}
+			}
+		}
+	}
+
+	// 2. Discover transcript file from disk
+	if tPath := FindAgentTranscriptPath(rootDir, topicID, sessionID, "", ""); tPath != "" {
+		if msgs, err := parseTranscriptFile(tPath); err == nil && len(msgs) > 0 {
+			if len(msgs) > maxCount {
+				return msgs[len(msgs)-maxCount:], nil
+			}
+			return msgs, nil
+		}
+	}
+
+	// 3. Fallback to summary if present
+	if err == nil {
+		for _, r := range records {
+			if r.SessionID == sessionID && r.Summary != "" {
+				return []SessionMessage{
+					{
+						Role:      "user",
+						Content:   fmt.Sprintf("Start %s session on topic '%s'", r.Agent, r.TopicID),
+						Timestamp: r.StartedAt.Format("15:04"),
+					},
+					{
+						Role:      "assistant",
+						Content:   r.Summary,
+						Timestamp: r.EndedAt.Format("15:04"),
+					},
+				}, nil
+			}
+		}
+	}
+
+	return nil, nil
+}
+
+func enrichSessionFromTranscript(rootDir, topicID string, rec *SessionRecord) bool {
+	// Avoid cross-contaminating synthetic test records in temp directories when TranscriptPath is not set
+	isRealAgent := strings.Contains(strings.ToLower(rec.Agent), "agy") ||
+		strings.Contains(strings.ToLower(rec.Agent), "antigravity") ||
+		strings.Contains(strings.ToLower(rec.Agent), "claude") ||
+		rec.TranscriptPath != ""
+
+	if !isRealAgent {
+		return false
+	}
+
+	tPath := FindAgentTranscriptPath(rootDir, topicID, rec.SessionID, rec.Agent, rec.TranscriptPath)
+	if tPath == "" {
+		return false
+	}
+
+	msgs, err := parseTranscriptFile(tPath)
+	if err != nil || len(msgs) == 0 {
+		return false
+	}
+
+	rec.TranscriptPath = tPath
+	rec.Turns = len(msgs)
+	if len(msgs) > 10 {
+		rec.Messages = msgs[len(msgs)-10:]
+	} else {
+		rec.Messages = msgs
+	}
+	if rec.Summary == "" && len(msgs) > 0 {
+		first := msgs[0].Content
+		if len(first) > 90 {
+			first = first[:87] + "..."
+		}
+		rec.Summary = first
+	}
+	return true
+}
+
+// FindAgentTranscriptPath resolves the transcript JSONL file for a session across Watcher, Claude Code, and Antigravity CLI.
+func FindAgentTranscriptPath(rootDir, topicID, sessionID, agent, hintPath string) string {
+	if hintPath != "" {
+		if _, err := os.Stat(hintPath); err == nil {
+			return hintPath
+		}
+	}
+
+	// 1. Dedicated topic transcript files
 	candidatePaths := []string{
 		filepath.Join(rootDir, ".watcher", "topics", topicID, "transcripts", sessionID+".jsonl"),
 		filepath.Join(rootDir, ".watcher", "topics", topicID, sessionID+".jsonl"),
@@ -25,54 +129,69 @@ func GetRecentMessages(rootDir, topicID, sessionID string, maxCount int) ([]Sess
 		candidatePaths = append(candidatePaths, filepath.Join(claudeDir, sessionID+".jsonl"))
 	}
 
-	for _, path := range candidatePaths {
-		if _, err := os.Stat(path); err == nil {
-			msgs, err := parseTranscriptFile(path)
-			if err == nil && len(msgs) > 0 {
-				if len(msgs) > maxCount {
-					return msgs[len(msgs)-maxCount:], nil
-				}
-				return msgs, nil
-			}
+	for _, p := range candidatePaths {
+		if _, err := os.Stat(p); err == nil {
+			return p
 		}
 	}
 
-	// 2. Check embedded messages in sessions.jsonl
-	records, err := ListSessions(rootDir, topicID)
-	if err == nil {
-		for _, r := range records {
-			if r.SessionID == sessionID {
-				if len(r.Messages) > 0 {
-					msgs := r.Messages
-					if len(msgs) > maxCount {
-						return msgs[len(msgs)-maxCount:], nil
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+
+	// 2. Antigravity CLI (~/.gemini/antigravity-cli)
+	agentLower := strings.ToLower(agent)
+	if agent == "" || strings.Contains(agentLower, "agy") || strings.Contains(agentLower, "antigravity") {
+		agyDir := filepath.Join(home, ".gemini", "antigravity-cli")
+
+		// Check direct UUID match in brain/<sessionID>
+		directBrain := filepath.Join(agyDir, "brain", sessionID, ".system_generated", "logs", "transcript.jsonl")
+		if _, err := os.Stat(directBrain); err == nil {
+			return directBrain
+		}
+
+		// Check ~/.gemini/antigravity-cli/cache/last_conversations.json for workspace match
+		lastConvFile := filepath.Join(agyDir, "cache", "last_conversations.json")
+		if data, err := os.ReadFile(lastConvFile); err == nil {
+			var workspaceMap map[string]string
+			if json.Unmarshal(data, &workspaceMap) == nil {
+				cleanRoot := strings.ToLower(filepath.Clean(rootDir))
+				for wsPath, convID := range workspaceMap {
+					if strings.ToLower(filepath.Clean(wsPath)) == cleanRoot && convID != "" {
+						tFile := filepath.Join(agyDir, "brain", convID, ".system_generated", "logs", "transcript.jsonl")
+						if _, err := os.Stat(tFile); err == nil {
+							return tFile
+						}
 					}
-					return msgs, nil
-				}
-
-				// If no raw messages but summary exists, synthesize dialogue turn
-				if r.Summary != "" {
-					return []SessionMessage{
-						{
-							Role:      "user",
-							Content:   fmt.Sprintf("Start %s session on topic '%s'", r.Agent, r.TopicID),
-							Timestamp: r.StartedAt.Format("15:04"),
-						},
-						{
-							Role:      "assistant",
-							Content:   r.Summary,
-							Timestamp: r.EndedAt.Format("15:04"),
-						},
-					}, nil
 				}
 			}
 		}
 	}
 
-	return nil, nil
+	// 3. Claude Code (~/.claude/projects/<encoded>/*.jsonl) most recent transcript for this project
+	if strings.Contains(agentLower, "claude") {
+		if transcripts, err := FindRecentTranscripts(rootDir); err == nil && len(transcripts) > 0 {
+			var newest string
+			var newestTime time.Time
+			for _, tp := range transcripts {
+				if info, err := os.Stat(tp); err == nil {
+					if info.ModTime().After(newestTime) {
+						newestTime = info.ModTime()
+						newest = tp
+					}
+				}
+			}
+			if newest != "" {
+				return newest
+			}
+		}
+	}
+
+	return ""
 }
 
-// parseTranscriptFile parses JSONL lines supporting Claude Code, OpenAI, and Gemini formats.
+// parseTranscriptFile parses JSONL lines supporting Claude Code, OpenAI, and Antigravity/Gemini formats.
 func parseTranscriptFile(filePath string) ([]SessionMessage, error) {
 	f, err := os.Open(filePath)
 	if err != nil {
@@ -82,6 +201,9 @@ func parseTranscriptFile(filePath string) ([]SessionMessage, error) {
 
 	var msgs []SessionMessage
 	scanner := bufio.NewScanner(f)
+	// Allow up to 8MB per JSONL line so large tool outputs in agy/claude never abort scanning
+	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
+
 	for scanner.Scan() {
 		line := scanner.Bytes()
 		if len(line) == 0 {
@@ -102,13 +224,48 @@ func parseTranscriptFile(filePath string) ([]SessionMessage, error) {
 	return msgs, scanner.Err()
 }
 
+func cleanUserRequestContent(raw string) string {
+	s := strings.TrimSpace(raw)
+	if start := strings.Index(s, "<USER_REQUEST>"); start != -1 {
+		after := s[start+len("<USER_REQUEST>"):]
+		if end := strings.Index(after, "</USER_REQUEST>"); end != -1 {
+			return strings.TrimSpace(after[:end])
+		}
+	}
+	// Strip <ADDITIONAL_METADATA> or <USER_SETTINGS_CHANGE> blocks if present
+	if idx := strings.Index(s, "<ADDITIONAL_METADATA>"); idx != -1 {
+		s = strings.TrimSpace(s[:idx])
+	}
+	return s
+}
+
+func parseCreatedAtTimestamp(raw map[string]interface{}) string {
+	for _, key := range []string{"created_at", "timestamp"} {
+		if tsStr, ok := raw[key].(string); ok && tsStr != "" {
+			if t, err := time.Parse(time.RFC3339Nano, tsStr); err == nil {
+				return t.Local().Format("15:04")
+			}
+			if t, err := time.Parse(time.RFC3339, tsStr); err == nil {
+				return t.Local().Format("15:04")
+			}
+		}
+	}
+	return ""
+}
+
 func extractMessageFromRaw(raw map[string]interface{}) *SessionMessage {
+	ts := parseCreatedAtTimestamp(raw)
+
 	// 1. Generic format: {"role": "user", "content": "..."}
 	if roleVal, ok := raw["role"].(string); ok {
 		if contentVal, ok := raw["content"].(string); ok {
-			return &SessionMessage{
-				Role:    strings.ToLower(roleVal),
-				Content: strings.TrimSpace(contentVal),
+			cleaned := cleanUserRequestContent(contentVal)
+			if cleaned != "" {
+				return &SessionMessage{
+					Role:      strings.ToLower(roleVal),
+					Content:   cleaned,
+					Timestamp: ts,
+				}
 			}
 		}
 	}
@@ -119,9 +276,13 @@ func extractMessageFromRaw(raw map[string]interface{}) *SessionMessage {
 		if typeLower == "user" || typeLower == "assistant" {
 			if msgMap, ok := raw["message"].(map[string]interface{}); ok {
 				if contentStr, ok := msgMap["content"].(string); ok {
-					return &SessionMessage{
-						Role:    typeLower,
-						Content: strings.TrimSpace(contentStr),
+					cleaned := cleanUserRequestContent(contentStr)
+					if cleaned != "" {
+						return &SessionMessage{
+							Role:      typeLower,
+							Content:   cleaned,
+							Timestamp: ts,
+						}
 					}
 				}
 				// Content as array of blocks: [{"type": "text", "text": "..."}]
@@ -136,8 +297,9 @@ func extractMessageFromRaw(raw map[string]interface{}) *SessionMessage {
 					}
 					if len(textParts) > 0 {
 						return &SessionMessage{
-							Role:    typeLower,
-							Content: strings.TrimSpace(strings.Join(textParts, "\n")),
+							Role:      typeLower,
+							Content:   cleanUserRequestContent(strings.Join(textParts, "\n")),
+							Timestamp: ts,
 						}
 					}
 				}
@@ -147,17 +309,25 @@ func extractMessageFromRaw(raw map[string]interface{}) *SessionMessage {
 		// 3. Gemini / Antigravity format: {"type": "USER_INPUT"|"PLANNER_RESPONSE", "content": "..."}
 		if typeVal == "USER_INPUT" {
 			if content, ok := raw["content"].(string); ok {
-				return &SessionMessage{
-					Role:    "user",
-					Content: strings.TrimSpace(content),
+				cleaned := cleanUserRequestContent(content)
+				if cleaned != "" {
+					return &SessionMessage{
+						Role:      "user",
+						Content:   cleaned,
+						Timestamp: ts,
+					}
 				}
 			}
 		}
 		if typeVal == "PLANNER_RESPONSE" {
 			if content, ok := raw["content"].(string); ok {
-				return &SessionMessage{
-					Role:    "assistant",
-					Content: strings.TrimSpace(content),
+				cleaned := strings.TrimSpace(content)
+				if cleaned != "" {
+					return &SessionMessage{
+						Role:      "assistant",
+						Content:   cleaned,
+						Timestamp: ts,
+					}
 				}
 			}
 		}

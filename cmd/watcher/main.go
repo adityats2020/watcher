@@ -248,6 +248,9 @@ func cmdCheckpoint() {
 		os.Exit(1)
 	}
 
+	// Sync latest session turns and recent messages from transcript
+	_ = session.SyncLatestSessionFromTranscript(root, t.ID, *agent, "")
+
 	fmt.Printf("Checkpointed '%s' to %s: %s\n", t.ID, chkID, *msg)
 }
 
@@ -322,6 +325,11 @@ func cmdStatusline() {
 			fmt.Print("[watcher: none]")
 		}
 		return
+	}
+
+	// If agy or claude supplied transcript_path in telemetry, sync it to sessions.jsonl
+	if telemetry.TranscriptPath != "" {
+		_ = session.SyncLatestSessionFromTranscript(root, t.ID, "", telemetry.TranscriptPath)
 	}
 
 	chkCount := len(t.Checkpoints)
@@ -432,6 +440,7 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 		TopicID:   t.ID,
 		Agent:     agent,
 		Trigger:   trigger,
+		StartedAt: time.Now().UTC(),
 	})
 
 	// Set terminal window/tab title via OSC 0 escape sequence
@@ -456,6 +465,9 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	)
 
 	runErr := cmd.Run()
+
+	// Sync real conversation turns & messages from agent transcript after session exits
+	_ = session.SyncLatestSessionFromTranscript(root, t.ID, agent, "")
 	fmt.Println(strings.Repeat("─", 64))
 	if runErr != nil {
 		fmt.Printf("◈ WATCHER: %s session ended with: %v\n", agent, runErr)

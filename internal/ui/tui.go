@@ -514,6 +514,9 @@ func (m Model) View() string {
 	if m.ShowLauncher {
 		return m.Launcher.Render(m.Width, m.Height)
 	}
+	if m.ShowHelp {
+		return m.renderHelpModal()
+	}
 
 	header := m.renderHeader()
 
@@ -605,4 +608,31 @@ func (m Model) renderFooter() string {
 
 	commands := "[Enter] Select/Expand  [s] Launch Agent  [n] New Topic  [e] Edit  [Tab] Switch Pane  [?] Help  [q] Quit"
 	return theme.CommandBarStyle.Render(commands)
+}
+
+func (m Model) renderHelpModal() string {
+	var sb strings.Builder
+	sb.WriteString(theme.TitleStyle.Render("◈ WATCHER KEYBOARD & WORKFLOW GUIDE") + "\n\n")
+	sb.WriteString("Navigation & Unified Tree:\n")
+	sb.WriteString("  [↑/↓ or j/k]   Move selection in tree or scroll preview\n")
+	sb.WriteString("  [Enter]        Expand/collapse topic, launch agent, or open file\n")
+	sb.WriteString("  [Tab]          Switch focus between Sidebar Tree and Markdown Preview\n")
+	sb.WriteString("  [d / u]        Scroll preview down / up half-page\n\n")
+	sb.WriteString("Quick Actions:\n")
+	sb.WriteString("  [s]            Open AI Agent Launcher for selected topic\n")
+	sb.WriteString("  [n]            Create a new Topic or Subtopic\n")
+	sb.WriteString("  [e]            Open selected file or topic.md in editor\n")
+	sb.WriteString("  [a]            Toggle Active / Archived status on topic\n")
+	sb.WriteString("  [? / Esc]      Close this help guide\n")
+	sb.WriteString("  [q / Ctrl+C]   Quit Watcher\n")
+
+	box := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(theme.PrimaryViolet).
+		Background(theme.SurfaceBg).
+		Padding(1, 2).
+		Width(68).
+		Render(sb.String())
+
+	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, box)
 }

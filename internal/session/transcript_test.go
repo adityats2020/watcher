@@ -92,3 +92,48 @@ func TestFormatSessionMarkdown(t *testing.T) {
 		t.Errorf("missing assistant message content")
 	}
 }
+
+func TestAntigravityTranscriptEnrichmentAndUserRequestClean(t *testing.T) {
+	tempDir, err := os.MkdirTemp("", "watcher-agy-transcript-*")
+	if err != nil {
+		t.Fatalf("creating temp dir: %v", err)
+	}
+	defer os.RemoveAll(tempDir)
+
+	topicDir := filepath.Join(tempDir, ".watcher", "topics", "watcher")
+	_ = os.MkdirAll(topicDir, 0755)
+
+	transcriptPath := filepath.Join(topicDir, "agy-transcript.jsonl")
+	agyJSONL := strings.Join([]string{
+		`{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-10-22T01:36:05Z","content":"<USER_REQUEST>\nhow would you improve the ux for watcher?\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-10-21T18:36:05-07:00.\n</ADDITIONAL_METADATA>"}`,
+		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-10-22T01:36:10Z","tool_calls":[{"name":"read_file"}]}`,
+		`{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-10-22T01:43:37Z","content":"Here are the highest-impact UX improvements for Watcher..."}`,
+		`{"step_index":3,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-10-22T01:45:08Z","content":"<USER_REQUEST>\ntopic checkpoint\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n...\n</ADDITIONAL_METADATA>"}`,
+		`{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-10-22T01:50:11Z","content":"Checkpointed active topic watcher to chk-02."}`,
+	}, "\n")
+	_ = os.WriteFile(transcriptPath, []byte(agyJSONL), 0644)
+
+	// Record a stub session with 0 turns
+	_ = session.RecordSession(tempDir, "watcher", session.SessionRecord{
+		SessionID:      "session-1792634281",
+		TopicID:        "watcher",
+		Agent:          "agy",
+		Trigger:        "tui-launch",
+		TranscriptPath: transcriptPath,
+	})
+
+	records, err := session.ListSessions(tempDir, "watcher")
+	if err != nil || len(records) != 1 {
+		t.Fatalf("expected 1 enriched session record, got %v (err=%v)", len(records), err)
+	}
+
+	if records[0].Turns != 4 {
+		t.Errorf("expected 4 conversational turns, got %d", records[0].Turns)
+	}
+	if len(records[0].Messages) != 4 {
+		t.Fatalf("expected 4 extracted messages, got %d", len(records[0].Messages))
+	}
+	if records[0].Messages[0].Content != "how would you improve the ux for watcher?" {
+		t.Errorf("expected clean user request without XML tags, got %q", records[0].Messages[0].Content)
+	}
+}

@@ -60,7 +60,7 @@ func TestTUIModelInitAndResize(t *testing.T) {
 	if !strings.Contains(view, "WATCHER") {
 		t.Errorf("view missing WATCHER brand header")
 	}
-	if !strings.Contains(view, "╭─────╮ ╭─────╮") {
+	if !strings.Contains(view, "╲───╮ ╭───╱") {
 		t.Errorf("view missing Butterfly-W logo banner in sidebar")
 	}
 	if !strings.Contains(view, "WORKSPACE TOPICS & TREE") {
@@ -399,7 +399,7 @@ func TestTUILongMarkdownNeverScrollsOrSwallowsLogo(t *testing.T) {
 	}
 
 	// Butterfly-W logo top line must remain visible near the top of the screen (line index 2)
-	if !strings.Contains(view, "╭─────╮ ╭─────╮") {
+	if !strings.Contains(view, "╲───╮ ╭───╱") {
 		t.Errorf("expected Butterfly-W logo to remain visible when previewing huge markdown file")
 	}
 }

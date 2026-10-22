@@ -242,17 +242,16 @@ func RenderInlineLogo() string {
 	return frame.Render("╰") + eyes.Render(">·_") + frame.Render("╯") + " " + frame.Render("WATCHER")
 }
 
-// RenderBannerLogo renders the 4-line Butterfly-W mask with '>' left eye and '_' right eye
+// RenderBannerLogo renders the 3-line Butterfly-W mask with '>' left eye and '_' right eye
 // alongside the Watcher brand header, dynamically styled by the active theme.
 func RenderBannerLogo() string {
 	w := lipgloss.NewStyle().Bold(true).Foreground(PrimaryViolet)
 	e := lipgloss.NewStyle().Bold(true).Foreground(ElectricCyan)
 	muted := lipgloss.NewStyle().Foreground(SlateMuted)
 
-	line1 := w.Render("╭─────╮ ╭─────╮") + "  " + w.Render("WATCHER") + " " + e.Render("v1.0")
-	line2 := w.Render("╰╮") + e.Render(" >  ") + w.Render("│ │") + e.Render("  _ ") + w.Render("╭╯") + "  " + muted.Render("Parallel AI Thread Cockpit")
-	line3 := w.Render(" │    │ │    │ ") + "  " + muted.Render(fmt.Sprintf("Theme: %s [t]", CurrentTheme().Name))
-	line4 := w.Render(" ╰────╯ ╰────╯ ")
+	line1 := w.Render("╲───╮ ╭───╱") + "  " + w.Render("WATCHER") + " " + e.Render("v1.0")
+	line2 := w.Render(" ╲") + e.Render(">") + w.Render(" │ │ ") + e.Render("_") + w.Render("╱ ") + "  " + muted.Render("Parallel AI Thread Cockpit")
+	line3 := w.Render("  ╰─╯ ╰─╯  ") + "  " + muted.Render(fmt.Sprintf("Theme: %s [t]", CurrentTheme().Name))
 
-	return line1 + "\n" + line2 + "\n" + line3 + "\n" + line4
+	return line1 + "\n" + line2 + "\n" + line3
 }

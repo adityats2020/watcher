@@ -50,29 +50,11 @@ Today, running CLI agents across those threads forces you into a broken workflow
 
 Launch `watcher` from **any project repository**—or directly from your **home directory (`~`)** as your personal engineering mission control:
 
-```text
-◈ WATCHER  workspace ❯ Authentication Overhaul                            ⎇ main [clean]
-╭──────────────────────────────────────────────╮  ╭────────────────────────────────────────────────────────╮
-│ 📁 WORKSPACE TOPICS & TREE (24 items)        │  │ # Authentication & Authorization Overhaul              │
-│                                              │  │                                                        │
-│ ▼ 📁 Authentication Overhaul     ⚡ 2 ● ACTIVE│  │ ## 1. Goal & Requirements                              │
-│     🚀 Launch AI Session...                  │  │ - Migrate legacy session tokens to Ed25519 JWTs        │
-│   ▼ ↳ 📁 JWT Middleware          ⚡ 2 ● ACTIVE│  │ - Support zero-downtime refresh token rotation         │
-│       🚀 Launch AI Session...                │  │                                                        │
-│       🕒 Oct 21 16:15 (agy, 11 turns)        │  │ ## 2. Architectural Decisions (MADR)                   │
-│       📄 topic.md                            │  │ ### ADR-001: HttpOnly SameSite=Strict Refresh Cookies  │
-│   ▶ ↳ 📁 OAuth2 PKCE Flow        ⚡ 1 ● ACTIVE│  │ - Context: Prevent XSS token exfiltration in SPA       │
-│     🕒 Oct 21 18:58 (agy, 4 turns)           │  │ - Decision: Store refresh tokens in HttpOnly cookies   │
-│     🕒 Oct 21 15:00 (claude-code, 10 turns)  │  │                                                        │
-│     📄 topic.md                              │  │ ## 3. Current State & Discoveries                      │
-│     ➕ New Subtopic...                       │  │ - [x] Created refresh_tokens schema migration          │
-│ ▶ 📁 Q4 Architecture RFCs        ⚡ 3 ● ACTIVE│  │ - [ ] Add unit tests for token family reuse detection  │
-│ ▶ 📁 Latency Spike Postmortem    ⚡ 2 ● ACTIVE│  │                                                        │
-│ ➕ Create New Topic...                       │  │ ## 5. Checkpoint History                               │
-│                                              │  │ | chk-02 | 2026-10-21 15:45 | claude | Token rotation  │
-╰──────────────────────────────────────────────╯  ╰────────────────────────────────────────────────────────╯
- [Enter] Select/Expand/Resume  [s] Launch Agent  [n] New Topic  [e] Edit  [Tab] Pane  [?] Help  [q] Quit
-```
+### 1. Topic Hierarchy & Live MADR Knowledge Base Preview
+![Watcher TUI Cockpit](assets/screenshot-cockpit.png)
+
+### 2. Instant Session Transcript Preview & 1-Key Session Resumption (`Enter` / `r`)
+![Watcher Session Transcript Preview & Resume](assets/screenshot-session-resume.png)
 
 ### Zero-Shortcut Ergonomics: One Unified Tree
 Everything lives in a single navigable tree. You don't need to memorize complex keychords—just use **`↑`/`↓`** and press **`Enter`**:

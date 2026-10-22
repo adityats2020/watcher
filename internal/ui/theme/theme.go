@@ -237,13 +237,22 @@ func LoadThemePreference(rootDir string) {
 
 // RenderInlineLogo returns the 1-line Butterfly-W (>_ ) mark colored by the active theme.
 func RenderInlineLogo() string {
+	return RenderInlineLogoAnimated(true)
+}
+
+// RenderInlineLogoAnimated returns the 1-line Butterfly-W (>_ ) mark with a blinking '_' terminal eye.
+func RenderInlineLogoAnimated(cursorOn bool) string {
 	frame := lipgloss.NewStyle().Bold(true).Foreground(PrimaryViolet)
-	eyes := lipgloss.NewStyle().Bold(true).Foreground(ElectricCyan)
-	return frame.Render("╰") + eyes.Render(">·_") + frame.Render("╯") + " " + frame.Render("WATCHER")
+	eyeLeft := lipgloss.NewStyle().Bold(true).Foreground(ElectricCyan)
+	eyeRight := eyeLeft
+	if !cursorOn {
+		eyeRight = lipgloss.NewStyle().Foreground(BorderInactive)
+	}
+	return frame.Render("╰") + eyeLeft.Render(">·") + eyeRight.Render("_") + frame.Render("╯") + " " + frame.Render("WATCHER")
 }
 
 // butterflyBitmap is the 24x12 sub-pixel matrix sampled directly from the Watcher Butterfly-W (>_ ) logo.
-// '1' = Butterfly-W wing frame (PrimaryViolet), '2' = '> _' prompt eyes (ElectricCyan), '.' = background.
+// '1' = Butterfly-W wing frame (PrimaryViolet), '2' = '>' left eye (ElectricCyan), '3' = '_' blinking right eye, '.' = background.
 var butterflyBitmap = [12]string{
 	"111..................111",
 	".111111111....111111111.",
@@ -251,7 +260,7 @@ var butterflyBitmap = [12]string{
 	"..11..2....11.......11..",
 	"..11...2...11.......11..",
 	"..11....2..11.......11..",
-	"..11...2...11.2222..11..",
+	"..11...2...11.3333..11..",
 	"..11..2....11.......11..",
 	"...11.....1111.....11...",
 	"....11...11..11...11....",
@@ -259,7 +268,21 @@ var butterflyBitmap = [12]string{
 	"......111......111......",
 }
 
-func renderHalfBlockRow(topRow, botRow string, cFrame, cEye lipgloss.AdaptiveColor) string {
+func pixelColor(ch byte, cursorOn bool, cFrame, cEye lipgloss.AdaptiveColor) lipgloss.AdaptiveColor {
+	switch ch {
+	case '2':
+		return cEye
+	case '3':
+		if cursorOn {
+			return cEye
+		}
+		return BorderInactive
+	default:
+		return cFrame
+	}
+}
+
+func renderHalfBlockRow(topRow, botRow string, cursorOn bool, cFrame, cEye lipgloss.AdaptiveColor) string {
 	var sb strings.Builder
 	for i := 0; i < len(topRow) && i < len(botRow); i++ {
 		t := topRow[i]
@@ -268,41 +291,38 @@ func renderHalfBlockRow(topRow, botRow string, cFrame, cEye lipgloss.AdaptiveCol
 		case t == '.' && b == '.':
 			sb.WriteString(" ")
 		case t == b:
-			col := cFrame
-			if t == '2' {
-				col = cEye
-			}
+			col := pixelColor(t, cursorOn, cFrame, cEye)
 			sb.WriteString(lipgloss.NewStyle().Foreground(col).Render("█"))
 		case t != '.' && b == '.':
-			col := cFrame
-			if t == '2' {
-				col = cEye
-			}
+			col := pixelColor(t, cursorOn, cFrame, cEye)
 			sb.WriteString(lipgloss.NewStyle().Foreground(col).Render("▀"))
 		case t == '.' && b != '.':
-			col := cFrame
-			if b == '2' {
-				col = cEye
-			}
+			col := pixelColor(b, cursorOn, cFrame, cEye)
 			sb.WriteString(lipgloss.NewStyle().Foreground(col).Render("▄"))
 		default:
-			fg := cFrame
-			if t == '2' {
-				fg = cEye
-			}
-			bg := cFrame
-			if b == '2' {
-				bg = cEye
-			}
+			fg := pixelColor(t, cursorOn, cFrame, cEye)
+			bg := pixelColor(b, cursorOn, cFrame, cEye)
 			sb.WriteString(lipgloss.NewStyle().Foreground(fg).Background(bg).Render("▀"))
 		}
 	}
 	return sb.String()
 }
 
-// RenderBannerLogo renders the 6-line half-block Butterfly-W mask with '>' left eye and '_' right eye
-// alongside the Watcher brand header, dynamically styled by the active theme.
+// RenderBannerLogo renders the full 6-line half-block Butterfly-W mask with '>' left eye and '_' right eye.
 func RenderBannerLogo() string {
+	return RenderBannerLogoAnimated(true, 6)
+}
+
+// RenderBannerLogoAnimated renders the half-block Butterfly-W logo with a blinking '_' cursor eye
+// and supports smooth vertical accordion slide-up/slide-down (visibleRows = 0..6).
+func RenderBannerLogoAnimated(cursorOn bool, visibleRows int) string {
+	if visibleRows <= 0 {
+		return ""
+	}
+	if visibleRows > 6 {
+		visibleRows = 6
+	}
+
 	w := lipgloss.NewStyle().Bold(true).Foreground(PrimaryViolet)
 	e := lipgloss.NewStyle().Bold(true).Foreground(ElectricCyan)
 	muted := lipgloss.NewStyle().Foreground(SlateMuted)
@@ -316,10 +336,13 @@ func RenderBannerLogo() string {
 		"",
 	}
 
-	var lines []string
+	var allLines [6]string
 	for r := 0; r < 6; r++ {
-		art := renderHalfBlockRow(butterflyBitmap[r*2], butterflyBitmap[r*2+1], PrimaryViolet, ElectricCyan)
-		lines = append(lines, art+labels[r])
+		art := renderHalfBlockRow(butterflyBitmap[r*2], butterflyBitmap[r*2+1], cursorOn, PrimaryViolet, ElectricCyan)
+		allLines[r] = art + labels[r]
 	}
-	return strings.Join(lines, "\n")
+
+	// Slice from bottom during slide-up / slide-down accordion transition
+	startRow := 6 - visibleRows
+	return strings.Join(allLines[startRow:], "\n")
 }

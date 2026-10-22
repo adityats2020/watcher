@@ -47,10 +47,10 @@ Today, running CLI agents across those threads forces you into a broken workflow
 Launch `watcher` from **any project repository**—or directly from your **home directory (`~`)** as your personal engineering mission control:
 
 ### 1. Topic Hierarchy & Live MADR Knowledge Base Preview
-![Watcher TUI Cockpit](assets/screenshot-cockpit.png)
+![Watcher TUI Cockpit](assets/screenshot-cockpit.svg)
 
 ### 2. Instant Session Transcript Preview & 1-Key Session Resumption (`Enter` / `r`)
-![Watcher Session Transcript Preview & Resume](assets/screenshot-session-resume.png)
+![Watcher Session Transcript Preview & Resume](assets/screenshot-session-resume.svg)
 
 ### Zero-Shortcut Ergonomics: One Unified Tree
 Everything lives in a single navigable tree. You don't need to memorize complex keychords—just use **`↑`/`↓`** and press **`Enter`**:

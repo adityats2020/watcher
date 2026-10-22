@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -21,6 +22,18 @@ import (
 
 type sessionExitMsg struct {
 	err error
+}
+
+type animTickMsg time.Time
+
+func scheduleAnimTick(fast bool) tea.Cmd {
+	d := 520 * time.Millisecond
+	if fast {
+		d = 55 * time.Millisecond
+	}
+	return tea.Tick(d, func(t time.Time) tea.Msg {
+		return animTickMsg(t)
+	})
 }
 
 // PendingLaunchInfo records an agent launch request to be executed after TUI exit.
@@ -51,6 +64,10 @@ type Model struct {
 	Height           int
 	ExpandedMap      map[string]bool
 	GlamourRender    *glamour.TermRenderer
+	BannerLines      int
+	BannerTarget     int
+	CursorBlink      bool
+	IdleTicks        int
 }
 
 // NewModel initializes the TUI model.
@@ -94,6 +111,10 @@ func NewModel(rootDir string) (Model, error) {
 		Viewport:         vp,
 		ExpandedMap:      expanded,
 		GlamourRender:    r,
+		BannerLines:      6,
+		BannerTarget:     6,
+		CursorBlink:      true,
+		IdleTicks:        0,
 	}
 
 	m.refreshPreview()
@@ -101,7 +122,7 @@ func NewModel(rootDir string) (Model, error) {
 }
 
 func (m Model) Init() tea.Cmd {
-	return nil
+	return scheduleAnimTick(false)
 }
 
 func (m Model) selectedItem() *TreeItem {
@@ -216,6 +237,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ToastMsg = "Process completed cleanly. Knowledge base refreshed."
 		}
 
+	case animTickMsg:
+		if m.BannerLines != m.BannerTarget {
+			if m.BannerLines > m.BannerTarget {
+				m.BannerLines--
+			} else {
+				m.BannerLines++
+			}
+			m.adjustTreeScroll()
+			return m, scheduleAnimTick(m.BannerLines != m.BannerTarget)
+		}
+
+		// Steady-state tick: blink the '_' cursor eye and auto-collapse banner after ~3.5s
+		m.CursorBlink = !m.CursorBlink
+		if m.BannerTarget > 0 {
+			m.IdleTicks++
+			if m.IdleTicks >= 7 {
+				m.BannerTarget = 0
+				return m, scheduleAnimTick(true)
+			}
+		}
+		return m, scheduleAnimTick(false)
+
 	case tea.KeyMsg:
 		// 1. New Topic Modal Handling
 		if m.ShowNewTopic {
@@ -321,6 +364,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.SelectedIdx--
 					m.adjustTreeScroll()
 					m.refreshPreview()
+				} else if m.BannerTarget == 0 {
+					// Pressing up at the very top smoothly slides the Butterfly-W logo back open!
+					m.BannerTarget = 6
+					m.IdleTicks = 0
+					cmds = append(cmds, scheduleAnimTick(true))
 				}
 			} else {
 				m.Viewport.LineUp(1)
@@ -330,6 +378,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.ActivePane == 0 {
 				if m.SelectedIdx < len(m.TreeItems)-1 {
 					m.SelectedIdx++
+					if m.BannerTarget > 0 {
+						// Smoothly slide the banner up into the header bar as user navigates down
+						m.BannerTarget = 0
+						cmds = append(cmds, scheduleAnimTick(true))
+					}
 					m.adjustTreeScroll()
 					m.refreshPreview()
 				}
@@ -452,6 +505,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p := theme.NextTheme()
 			theme.SaveThemePreference(m.RootDir)
 			m.ToastMsg = fmt.Sprintf("Switched theme to: %s", p.Name)
+			m.BannerTarget = 6
+			m.IdleTicks = 0
+			cmds = append(cmds, scheduleAnimTick(true))
 
 		case "?":
 			m.ShowHelp = true
@@ -472,7 +528,11 @@ func (m *Model) adjustTreeScroll() {
 	if bodyHeight < 5 {
 		bodyHeight = 5
 	}
-	visibleRows := bodyHeight - 10
+	headerLines := 3
+	if m.BannerLines > 0 {
+		headerLines = m.BannerLines + 4
+	}
+	visibleRows := bodyHeight - headerLines
 	if visibleRows < 1 {
 		visibleRows = 1
 	}
@@ -642,7 +702,7 @@ func (m Model) renderHeader() string {
 		topicBreadcrumb = curr.DisplayTitle()
 	}
 
-	brand := theme.RenderInlineLogo()
+	brand := theme.RenderInlineLogoAnimated(m.CursorBlink)
 	path := lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(filepath.Base(m.RootDir))
 	crumb := lipgloss.NewStyle().Foreground(theme.ElectricCyan).Bold(true).Render(topicBreadcrumb)
 
@@ -659,9 +719,13 @@ func (m Model) renderHeader() string {
 
 func (m Model) renderTreeContent(width, height int) string {
 	var sb strings.Builder
-	sb.WriteString(theme.RenderBannerLogo() + "\n")
-	sb.WriteString(lipgloss.NewStyle().Foreground(theme.BorderInactive).Render(strings.Repeat("─", max(10, width-4))) + "\n")
-	visibleRows := height - 10
+	visibleRows := height - 3
+
+	if m.BannerLines > 0 {
+		sb.WriteString(theme.RenderBannerLogoAnimated(m.CursorBlink, m.BannerLines) + "\n")
+		sb.WriteString(lipgloss.NewStyle().Foreground(theme.BorderInactive).Render(strings.Repeat("─", max(10, width-4))) + "\n")
+		visibleRows = height - (m.BannerLines + 4)
+	}
 
 	title := fmt.Sprintf("📁 WORKSPACE TOPICS & TREE (%d items)", len(m.TreeItems))
 	sb.WriteString(lipgloss.NewStyle().Bold(true).Foreground(theme.ElectricCyan).Render(title) + "\n\n")

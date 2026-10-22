@@ -1,9 +1,13 @@
 package steering
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 )
 
 const GlobalWatcherRuleContent = `# Watcher Global Steering Rule
@@ -81,5 +85,76 @@ func InstallGlobalRules() ([]string, error) {
 		installedPaths = append(installedPaths, codexFile)
 	}
 
+	// 4. Configure StatusLine in Antigravity CLI (~/.gemini/antigravity-cli/settings.json)
+	statuslineCmd := resolveStatuslineCommand(home)
+	agyCliDir := filepath.Join(home, ".gemini", "antigravity-cli")
+	_ = os.MkdirAll(agyCliDir, 0755)
+	agySettingsFile := filepath.Join(agyCliDir, "settings.json")
+	if err := upsertJSONStatusLine(agySettingsFile, map[string]interface{}{
+		"type":               "command",
+		"command":            statuslineCmd,
+		"padding":            0,
+		"enabled":            true,
+		"stack_with_default": true,
+		"stackWithDefault":   true,
+	}); err == nil {
+		installedPaths = append(installedPaths, agySettingsFile+" (statusLine)")
+	}
+
+	// 5. Configure StatusLine in Claude Code (~/.claude/settings.json)
+	claudeSettingsFile := filepath.Join(home, ".claude", "settings.json")
+	if err := upsertJSONStatusLine(claudeSettingsFile, map[string]interface{}{
+		"type":    "command",
+		"command": statuslineCmd,
+		"padding": 0,
+	}); err == nil {
+		installedPaths = append(installedPaths, claudeSettingsFile+" (statusLine)")
+	}
+
 	return installedPaths, nil
+}
+
+func resolveStatuslineCommand(home string) string {
+	// Check common Go install locations first so statusLine works even if subshell PATH is minimal
+	exeName := "watcher"
+	if runtime.GOOS == "windows" {
+		exeName = "watcher.exe"
+	}
+
+	candidates := []string{
+		filepath.Join(home, "go-sdk", "go", "bin", exeName),
+		filepath.Join(home, "go", "bin", exeName),
+	}
+	if p, err := exec.LookPath(exeName); err == nil {
+		candidates = append([]string{p}, candidates...)
+	}
+	if exe, err := os.Executable(); err == nil && !strings.Contains(exe, "go-build") && !strings.Contains(exe, ".test") {
+		candidates = append([]string{exe}, candidates...)
+	}
+
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && !info.IsDir() {
+			clean := filepath.ToSlash(c)
+			if strings.Contains(clean, " ") {
+				return fmt.Sprintf("\"%s\" statusline", clean)
+			}
+			return fmt.Sprintf("%s statusline", clean)
+		}
+	}
+
+	return "watcher statusline"
+}
+
+func upsertJSONStatusLine(settingsPath string, statusLineConfig map[string]interface{}) error {
+	settings := make(map[string]interface{})
+	if data, err := os.ReadFile(settingsPath); err == nil && len(data) > 0 {
+		_ = json.Unmarshal(data, &settings)
+	}
+	settings["statusLine"] = statusLineConfig
+
+	out, err := json.MarshalIndent(settings, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(settingsPath, append(out, '\n'), 0644)
 }

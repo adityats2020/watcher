@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -263,16 +265,109 @@ func cmdStatus() {
 	fmt.Printf("File:         %s\n", t.FilePath)
 }
 
+type statuslineTelemetry struct {
+	Cwd            string `json:"cwd"`
+	ConversationID string `json:"conversation_id"`
+	SessionID      string `json:"session_id"`
+	TranscriptPath string `json:"transcript_path"`
+	Workspace      struct {
+		CurrentDir string `json:"current_dir"`
+		ProjectDir string `json:"project_dir"`
+	} `json:"workspace"`
+	ContextWindow struct {
+		UsedPercentage float64 `json:"used_percentage"`
+	} `json:"context_window"`
+}
+
 func cmdStatusline() {
-	root := getRoot()
+	compact := len(os.Args) > 2 && os.Args[2] == "--compact"
+
+	var telemetry statuslineTelemetry
+	isPiped := false
+	if stat, err := os.Stdin.Stat(); err == nil && (stat.Mode()&os.ModeCharDevice) == 0 {
+		isPiped = true
+		data, err := io.ReadAll(io.LimitReader(os.Stdin, 65536))
+		if err == nil && len(data) > 0 {
+			_ = json.Unmarshal(data, &telemetry)
+		}
+	}
+
+	// Determine target directory from telemetry payload or current working directory
+	searchDir := ""
+	if telemetry.Workspace.ProjectDir != "" {
+		searchDir = telemetry.Workspace.ProjectDir
+	} else if telemetry.Workspace.CurrentDir != "" {
+		searchDir = telemetry.Workspace.CurrentDir
+	} else if telemetry.Cwd != "" {
+		searchDir = telemetry.Cwd
+	} else {
+		searchDir, _ = os.Getwd()
+	}
+
+	root, rootErr := topic.FindWatcherRoot(searchDir)
+	if rootErr != nil && os.Getenv("WATCHER_TOPIC_PATH") == "" {
+		// Not in a Watcher workspace: keep agy/claude statusbar completely clean when piped
+		if !isPiped {
+			fmt.Print("[watcher: none]")
+		}
+		return
+	}
+	if root == "" {
+		root = searchDir
+	}
+
 	t, err := steering.GetActiveTopic(root)
-	if err != nil {
-		fmt.Print("[watcher: none]")
+	if err != nil || t == nil {
+		if !isPiped {
+			fmt.Print("[watcher: none]")
+		}
 		return
 	}
 
 	chkCount := len(t.Checkpoints)
-	fmt.Printf("[%s | ⚡ %d]", t.ID, chkCount)
+	if compact {
+		fmt.Printf("[%s | ⚡ %d]", t.ID, chkCount)
+		return
+	}
+
+	// Rich ANSI statusline for agy CLI, Claude Code, and terminal status bars
+	const (
+		ansiReset  = "\x1b[0m"
+		ansiBold   = "\x1b[1m"
+		ansiViolet = "\x1b[38;2;139;92;246m"
+		ansiCyan   = "\x1b[38;2;6;182;212m"
+		ansiMint   = "\x1b[38;2;16;185;129m"
+		ansiAmber  = "\x1b[38;2;245;158;11m"
+		ansiRed    = "\x1b[38;2;239;68;68m"
+		ansiMuted  = "\x1b[38;2;148;163;184m"
+	)
+
+	topicLabel := t.ID
+	if t.ParentTopic != "" {
+		topicLabel = t.ParentTopic + "/" + t.ID
+	}
+
+	hint := fmt.Sprintf("%s💡 Say %s\"checkpoint\"%s%s to save progress • %s\"subtopic <name>\"%s%s to branch%s",
+		ansiMuted, ansiCyan, ansiReset, ansiMuted, ansiCyan, ansiReset, ansiMuted, ansiReset)
+
+	if telemetry.ContextWindow.UsedPercentage >= 65 {
+		hint = fmt.Sprintf("%s%s🔥 Ctx %.0f%% — type \"checkpoint\" then /clear to save tokens!%s",
+			ansiBold, ansiRed, telemetry.ContextWindow.UsedPercentage, ansiReset)
+	} else if telemetry.ContextWindow.UsedPercentage >= 40 {
+		hint = fmt.Sprintf("%s⚠️ Ctx %.0f%% — say \"checkpoint\" at your next milestone%s",
+			ansiAmber, telemetry.ContextWindow.UsedPercentage, ansiReset)
+	}
+
+	fmt.Printf("%s%s◈ WATCHER%s %s│%s 📌 %s%s%s %s(%s)%s %s│%s %s⚡ %d chk%s %s│%s %s",
+		ansiBold, ansiViolet, ansiReset,
+		ansiMuted, ansiReset,
+		ansiBold, ansiCyan+topicLabel, ansiReset,
+		ansiMuted, t.DisplayTitle(), ansiReset,
+		ansiMuted, ansiReset,
+		ansiMint, chkCount, ansiReset,
+		ansiMuted, ansiReset,
+		hint,
+	)
 }
 
 func cmdInstall() {
@@ -324,6 +419,9 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 		os.Exit(1)
 	}
 
+	// Ensure global rules and CLI statusLine integrations (agy / claude) are active
+	_, _ = steering.InstallGlobalRules()
+
 	// Snapshot topic before session
 	mut := checkpoint.NewMutator()
 	_, _ = mut.CreateSnapshot(root, t)
@@ -336,10 +434,15 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 		Trigger:   trigger,
 	})
 
+	// Set terminal window/tab title via OSC 0 escape sequence
+	fmt.Printf("\x1b]0;◈ WATCHER: %s (%s) — %s\x07", t.ID, t.DisplayTitle(), agent)
+	defer fmt.Print("\x1b]0;\x07")
+
 	fmt.Printf("\n◈ WATCHER: Handing over terminal to %s...\n", agent)
 	fmt.Printf("  Active Topic: %s (%s)\n", t.ID, t.DisplayTitle())
 	fmt.Printf("  Topic File:   %s\n", t.FilePath)
 	fmt.Printf("  Steering:     AGENTS.md -> .watcher/active/topic.md\n")
+	fmt.Printf("  Status Line:  Enabled (📌 %s │ ⚡ %d checkpoints)\n", t.ID, len(t.Checkpoints))
 	fmt.Println(strings.Repeat("─", 64))
 
 	cmd := exec.Command(execPath)

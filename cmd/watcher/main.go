@@ -311,10 +311,15 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	execPath, err := exec.LookPath(agent)
 	if err != nil {
 		fmt.Printf("Error: Command '%s' is not installed or not in PATH.\n", agent)
-		if agent == "claude" {
+		switch agent {
+		case "claude":
 			fmt.Println("To install Claude Code, run: npm install -g @anthropic-ai/claude-code")
-		} else if agent == "gemini" {
+		case "gemini":
 			fmt.Println("To install Gemini CLI, run: npm install -g @google/gemini-cli")
+		case "codex":
+			fmt.Println("To install OpenAI Codex CLI, run: npm install -g @openai/codex")
+		case "copilot":
+			fmt.Println("To install GitHub Copilot CLI, run: npm install -g @github/copilot")
 		}
 		os.Exit(1)
 	}

@@ -16,15 +16,15 @@ const GlobalWatcherRuleContent = `# Watcher Global Steering Rule
 ## Watcher Topic Protocol (When Active)
 You are operating within an active Watcher Knowledge Base.
 1. Context Orientation: Read the active topic.md before taking action. Adhere to its goals and recorded Architectural Decision Records (MADRs).
-2. In-Flight Knowledge Capture: Whenever an important technical decision is made, record it under "## 2. Architectural Decisions (MADR)" using the watcher checkpoint command.
+2. In-Flight Knowledge Capture: Whenever an important technical decision is made, record it under "## 2. Architectural Decisions (MADR)" in the active topic.md and run watcher checkpoint.
 3. Turn-Threshold Nudge (Turns 15–20):
    When reaching ~15–20 turns and completing a milestone, proactively ask the user:
    "We have completed [milestone]. Would you like me to checkpoint our progress to topic.md so you have a clean slate to continue?"
 4. Natural Language Action Routing:
-   - User says "checkpoint" -> Execute: watcher checkpoint -m "<summary>" --completed "<tasks>" --next "<tasks>"
+   - User says "checkpoint" -> Execute: watcher checkpoint -m "<summary>" --completed "<tasks>" --agent "<agent-name>"
    - User says "switch topic to X" -> Execute: watcher switch <X>
-   - User says "subtopic X" -> Execute: watcher topic new <X> --parent <active-id>
-   - User says "tangent X" -> Execute: watcher topic branch <X>
+   - User says "new topic X" -> Execute: watcher topic new "<X>"
+   - User says "subtopic X" -> Execute: watcher topic new "<X>" --parent <active-id>
 `
 
 const ClaudeSkillContent = `---

@@ -46,8 +46,14 @@ var DefaultAgents = []AgentOption{
 	},
 	{
 		Name:        "OpenAI Codex CLI (codex)",
-		Description: "Autonomous script execution, batch tasks, and test repair",
+		Description: "OpenAI terminal coding agent (@openai/codex)",
 		Command:     "codex",
+		Args:        []string{},
+	},
+	{
+		Name:        "GitHub Copilot CLI (copilot)",
+		Description: "GitHub agentic Copilot terminal assistant (@github/copilot)",
+		Command:     "copilot",
 		Args:        []string{},
 	},
 	{
@@ -134,7 +140,7 @@ func (m LauncherModal) Render(termWidth, termHeight int) string {
 	}
 
 	sb.WriteString(strings.Repeat("─", modalWidth-4) + "\n")
-	sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("[Enter/1-5] Launch Session in Terminal   [Esc] Cancel"))
+	sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(fmt.Sprintf("[Enter/1-%d] Launch Session in Terminal   [Esc] Cancel", len(m.Agents))))
 
 	modalStyle := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).

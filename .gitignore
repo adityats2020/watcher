@@ -23,6 +23,7 @@ go.work.sum
 .watcher/locks/
 .watcher/*.lock
 .watcher/local.json
+.watcher/theme
 .watcher/orphans.jsonl
 
 # IDE and OS files

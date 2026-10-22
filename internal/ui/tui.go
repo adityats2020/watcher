@@ -55,6 +55,8 @@ type Model struct {
 
 // NewModel initializes the TUI model.
 func NewModel(rootDir string) (Model, error) {
+	theme.LoadThemePreference(rootDir)
+
 	topics, err := topic.ListTopics(rootDir)
 	if err != nil {
 		return Model{}, err
@@ -432,6 +434,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.ToastMsg = fmt.Sprintf("Topic '%s' status: %s", curr.ID, curr.Status)
 			}
 
+		case "t":
+			p := theme.NextTheme()
+			theme.SaveThemePreference(m.RootDir)
+			m.ToastMsg = fmt.Sprintf("Switched theme to: %s", p.Name)
+
 		case "?":
 			m.ShowHelp = true
 		}
@@ -451,7 +458,13 @@ func (m *Model) adjustTreeScroll() {
 	if bodyHeight < 5 {
 		bodyHeight = 5
 	}
-	visibleRows := bodyHeight - 2
+	visibleRows := bodyHeight - 3
+	if bodyHeight >= 16 {
+		visibleRows = bodyHeight - 7
+	}
+	if visibleRows < 1 {
+		visibleRows = 1
+	}
 
 	if m.SelectedIdx < m.TreeScrollOffset {
 		m.TreeScrollOffset = m.SelectedIdx
@@ -591,12 +604,12 @@ func (m Model) renderHeader() string {
 		topicBreadcrumb = curr.DisplayTitle()
 	}
 
-	brand := theme.TitleStyle.Render("◈ WATCHER")
+	brand := theme.RenderInlineLogo()
 	path := lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(filepath.Base(m.RootDir))
 	crumb := lipgloss.NewStyle().Foreground(theme.ElectricCyan).Bold(true).Render(topicBreadcrumb)
 
 	left := fmt.Sprintf("%s  %s ❯ %s", brand, path, crumb)
-	right := lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("⎇ main [clean]")
+	right := lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(fmt.Sprintf("🎨 %s [t]  ⎇ main", theme.CurrentTheme().Name))
 
 	space := m.Width - lipgloss.Width(left) - lipgloss.Width(right) - 2
 	if space < 1 {
@@ -608,6 +621,14 @@ func (m Model) renderHeader() string {
 
 func (m Model) renderTreeContent(width, height int) string {
 	var sb strings.Builder
+	visibleRows := height - 3
+
+	if height >= 16 {
+		sb.WriteString(theme.RenderBannerLogo() + "\n")
+		sb.WriteString(lipgloss.NewStyle().Foreground(theme.BorderInactive).Render(strings.Repeat("─", max(10, width-4))) + "\n")
+		visibleRows = height - 7
+	}
+
 	title := fmt.Sprintf("📁 WORKSPACE TOPICS & TREE (%d items)", len(m.TreeItems))
 	sb.WriteString(lipgloss.NewStyle().Bold(true).Foreground(theme.ElectricCyan).Render(title) + "\n\n")
 
@@ -616,7 +637,6 @@ func (m Model) renderTreeContent(width, height int) string {
 		return sb.String()
 	}
 
-	visibleRows := height - 3
 	if visibleRows < 1 {
 		visibleRows = 1
 	}
@@ -640,21 +660,24 @@ func (m Model) renderFooter() string {
 		return theme.CommandBarStyle.Render("💡 " + m.ToastMsg)
 	}
 
-	commands := "[Enter] Select/Expand/Resume  [s] Launch Agent  [n] New Topic  [e] Edit  [Tab] Pane  [?] Help  [q] Quit"
+	commands := "[Enter] Select/Expand/Resume  [s] Launch  [n] New Topic  [t] Theme  [e] Edit  [Tab] Pane  [?] Help  [q] Quit"
 	return theme.CommandBarStyle.Render(commands)
 }
 
 func (m Model) renderHelpModal() string {
 	var sb strings.Builder
-	sb.WriteString(theme.TitleStyle.Render("◈ WATCHER KEYBOARD & WORKFLOW GUIDE") + "\n\n")
+	sb.WriteString(theme.RenderBannerLogo() + "\n\n")
+	sb.WriteString(theme.TitleStyle.Render("KEYBOARD & WORKFLOW GUIDE") + "\n\n")
 	sb.WriteString("Navigation & Unified Tree:\n")
 	sb.WriteString("  [↑/↓ or j/k]   Move selection in tree or scroll preview\n")
-	sb.WriteString("  [Enter]        Expand/collapse topic, launch agent, or open file\n")
+	sb.WriteString("  [Enter]        Expand/collapse topic, resume session, or open file\n")
 	sb.WriteString("  [Tab]          Switch focus between Sidebar Tree and Markdown Preview\n")
 	sb.WriteString("  [d / u]        Scroll preview down / up half-page\n\n")
 	sb.WriteString("Quick Actions:\n")
 	sb.WriteString("  [s]            Open AI Agent Launcher for selected topic\n")
+	sb.WriteString("  [r]            Resume selected past AI session (🕒)\n")
 	sb.WriteString("  [n]            Create a new Topic or Subtopic\n")
+	sb.WriteString("  [t]            Cycle UI & Logo color theme (persisted in .watcher/theme)\n")
 	sb.WriteString("  [e]            Open selected file or topic.md in editor\n")
 	sb.WriteString("  [a]            Toggle Active / Archived status on topic\n")
 	sb.WriteString("  [? / Esc]      Close this help guide\n")

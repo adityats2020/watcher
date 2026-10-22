@@ -60,11 +60,21 @@ func TestTUIModelInitAndResize(t *testing.T) {
 	if !strings.Contains(view, "WATCHER") {
 		t.Errorf("view missing WATCHER brand header")
 	}
+	if !strings.Contains(view, "◥━━━╮╭━━━◤") {
+		t.Errorf("view missing Butterfly-W logo banner in sidebar")
+	}
 	if !strings.Contains(view, "WORKSPACE TOPICS & TREE") {
 		t.Errorf("view missing WORKSPACE TOPICS & TREE header")
 	}
 	if !strings.Contains(view, "[Enter] Select/Expand") {
 		t.Errorf("view missing command footer with [Enter]")
+	}
+
+	// 3. Verify 't' key cycles the theme and updates logo/UI palette
+	newModel, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	m = newModel.(ui.Model)
+	if !strings.Contains(m.ToastMsg, "Switched theme to:") {
+		t.Errorf("expected theme switch toast message, got %q", m.ToastMsg)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/watcher-org/watcher/internal/steering"
 	"github.com/watcher-org/watcher/internal/topic"
 	"github.com/watcher-org/watcher/internal/ui"
+	"github.com/watcher-org/watcher/internal/ui/theme"
 )
 
 func main() {
@@ -263,6 +264,9 @@ func cmdCheckpoint() {
 
 func cmdStatus() {
 	root := getRoot()
+	theme.LoadThemePreference(root)
+	fmt.Println(theme.RenderBannerLogo())
+	fmt.Println()
 	t, err := steering.GetActiveTopic(root)
 	if err != nil {
 		fmt.Println("No active topic")
@@ -373,8 +377,11 @@ func cmdStatusline() {
 			ansiAmber, telemetry.ContextWindow.UsedPercentage, ansiReset)
 	}
 
-	fmt.Printf("%s%s◈ WATCHER%s %s│%s 📌 %s%s%s %s(%s)%s %s│%s %s⚡ %d chk%s %s│%s %s",
-		ansiBold, ansiViolet, ansiReset,
+	theme.LoadThemePreference(root)
+	logoBadge := theme.RenderInlineLogo()
+
+	fmt.Printf("%s %s│%s 📌 %s%s%s %s(%s)%s %s│%s %s⚡ %d chk%s %s│%s %s",
+		logoBadge,
 		ansiMuted, ansiReset,
 		ansiBold, ansiCyan+topicLabel, ansiReset,
 		ansiMuted, t.DisplayTitle(), ansiReset,
@@ -483,8 +490,11 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 		})
 	}
 
+	theme.LoadThemePreference(root)
+	logoBadge := theme.RenderInlineLogo()
+
 	// Set terminal window/tab title via OSC 0 escape sequence
-	fmt.Printf("\x1b]0;◈ WATCHER: %s (%s) — %s\x07", t.ID, t.DisplayTitle(), agent)
+	fmt.Printf("\x1b]0;◥>_◤ WATCHER: %s (%s) — %s\x07", t.ID, t.DisplayTitle(), agent)
 	defer fmt.Print("\x1b]0;\x07")
 
 	cmdDisplay := agent
@@ -492,9 +502,9 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 		cmdDisplay = agent + " " + strings.Join(args, " ")
 	}
 	if isResume {
-		fmt.Printf("\n◈ WATCHER: Resuming session in terminal (%s)...\n", cmdDisplay)
+		fmt.Printf("\n%s: Resuming session in terminal (%s)...\n", logoBadge, cmdDisplay)
 	} else {
-		fmt.Printf("\n◈ WATCHER: Handing over terminal to %s...\n", cmdDisplay)
+		fmt.Printf("\n%s: Handing over terminal to %s...\n", logoBadge, cmdDisplay)
 	}
 	fmt.Printf("  Active Topic: %s (%s)\n", t.ID, t.DisplayTitle())
 	fmt.Printf("  Topic File:   %s\n", t.FilePath)
@@ -518,25 +528,26 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	_ = session.SyncLatestSessionFromTranscript(root, t.ID, agent, "")
 	fmt.Println(strings.Repeat("─", 64))
 	if runErr != nil {
-		fmt.Printf("◈ WATCHER: %s session ended with: %v\n", agent, runErr)
+		fmt.Printf("%s: %s session ended with: %v\n", logoBadge, agent, runErr)
 	} else {
-		fmt.Printf("◈ WATCHER: %s session completed cleanly. Knowledge base refreshed.\n", agent)
+		fmt.Printf("%s: %s session completed cleanly. Knowledge base refreshed.\n", logoBadge, agent)
 	}
-	fmt.Println("◈ WATCHER: Returned to shell.")
+	fmt.Printf("%s: Returned to shell.\n", logoBadge)
 }
 
 func printHelp() {
-	fmt.Println(`◈ watcher - The Topic Cockpit for AI Workflows
-
+	fmt.Println(theme.RenderBannerLogo())
+	fmt.Println(`
 USAGE:
   watcher                    Launch interactive TUI Cockpit
   watcher init               Initialize .watcher and static AGENTS.md in current dir
   watcher current            Print active topic ID
   watcher switch <topic-id>  Switch active topic without dirtying Git
   watcher launch [agent]     Launch AI agent in terminal with active topic context (e.g. claude, agy, gemini)
+  watcher resume [id]        Resume latest or specified past AI session
   watcher topic new <name>   Create a new topic or subtopic
-  checkpoint -m ".."         Append a checkpoint to the active topic
+  watcher checkpoint -m ".." Append a checkpoint to the active topic
   watcher status             Show current topic status
-  watcher statusline         Print fast single-line status for tmux/cmux
+  watcher statusline         Print fast single-line status for tmux/cmux/agy/claude
   watcher install --global   Install steering rules into Claude, Antigravity, and Codex`)
 }

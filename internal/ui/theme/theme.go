@@ -1,79 +1,257 @@
 package theme
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
 	"github.com/charmbracelet/lipgloss"
 )
 
-// Hyperion Dark Theme Colors using AdaptiveColor for Dark/Light support
+// Palette defines a complete color scheme for the Watcher TUI and Butterfly-W (>_ ) logo.
+type Palette struct {
+	Name           string
+	CanvasBg       lipgloss.AdaptiveColor
+	SurfaceBg      lipgloss.AdaptiveColor
+	ActiveRow      lipgloss.AdaptiveColor
+	PrimaryFrame   lipgloss.AdaptiveColor // Outer Butterfly-W frame & active borders
+	AccentEyes     lipgloss.AdaptiveColor // Inner '> _' eyes & interactive highlights
+	MintActive     lipgloss.AdaptiveColor
+	AmberPending   lipgloss.AdaptiveColor
+	RoseDanger     lipgloss.AdaptiveColor
+	SlateMuted     lipgloss.AdaptiveColor
+	BorderInactive lipgloss.AdaptiveColor
+}
+
+// Themes holds the built-in curated palettes that re-color both the logo and the TUI.
+var Themes = []Palette{
+	{
+		Name:           "Industrial Carbon",
+		CanvasBg:       lipgloss.AdaptiveColor{Dark: "#161615", Light: "#F7F5F0"},
+		SurfaceBg:      lipgloss.AdaptiveColor{Dark: "#1E1E1C", Light: "#FFFFFF"},
+		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#2A2A27", Light: "#E6E4DD"},
+		PrimaryFrame:   lipgloss.AdaptiveColor{Dark: "#F4F0EA", Light: "#1E1E1C"}, // Warm Bone Titanium
+		AccentEyes:     lipgloss.AdaptiveColor{Dark: "#FF5500", Light: "#D9460F"}, // Signal Vermilion
+		MintActive:     lipgloss.AdaptiveColor{Dark: "#74B49B", Light: "#0D9488"},
+		AmberPending:   lipgloss.AdaptiveColor{Dark: "#E09F3E", Light: "#D97706"},
+		RoseDanger:     lipgloss.AdaptiveColor{Dark: "#EF4444", Light: "#DC2626"},
+		SlateMuted:     lipgloss.AdaptiveColor{Dark: "#8C8881", Light: "#64748B"},
+		BorderInactive: lipgloss.AdaptiveColor{Dark: "#333330", Light: "#CBD5E1"},
+	},
+	{
+		Name:           "Amber Phosphor",
+		CanvasBg:       lipgloss.AdaptiveColor{Dark: "#141210", Light: "#FAF8F5"},
+		SurfaceBg:      lipgloss.AdaptiveColor{Dark: "#1C1916", Light: "#FFFFFF"},
+		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#2B2520", Light: "#EFECE6"},
+		PrimaryFrame:   lipgloss.AdaptiveColor{Dark: "#E09F3E", Light: "#B45309"}, // Burnt Ochre / Copper Gold
+		AccentEyes:     lipgloss.AdaptiveColor{Dark: "#F7F4EB", Light: "#1C1916"}, // Raw Ivory
+		MintActive:     lipgloss.AdaptiveColor{Dark: "#84A98C", Light: "#059669"},
+		AmberPending:   lipgloss.AdaptiveColor{Dark: "#F59E0B", Light: "#D97706"},
+		RoseDanger:     lipgloss.AdaptiveColor{Dark: "#EF4444", Light: "#DC2626"},
+		SlateMuted:     lipgloss.AdaptiveColor{Dark: "#9A8F82", Light: "#78716C"},
+		BorderInactive: lipgloss.AdaptiveColor{Dark: "#362F28", Light: "#D6D3D1"},
+	},
+	{
+		Name:           "Mineral Sage",
+		CanvasBg:       lipgloss.AdaptiveColor{Dark: "#121715", Light: "#F4F7F5"},
+		SurfaceBg:      lipgloss.AdaptiveColor{Dark: "#18201D", Light: "#FFFFFF"},
+		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#23302B", Light: "#E2ECE7"},
+		PrimaryFrame:   lipgloss.AdaptiveColor{Dark: "#68B088", Light: "#1F6F50"}, // Oxide Mineral Jade
+		AccentEyes:     lipgloss.AdaptiveColor{Dark: "#D4E157", Light: "#4D7C0F"}, // Acid Chartreuse
+		MintActive:     lipgloss.AdaptiveColor{Dark: "#34D399", Light: "#059669"},
+		AmberPending:   lipgloss.AdaptiveColor{Dark: "#EAB308", Light: "#CA8A04"},
+		RoseDanger:     lipgloss.AdaptiveColor{Dark: "#F87171", Light: "#DC2626"},
+		SlateMuted:     lipgloss.AdaptiveColor{Dark: "#7A9187", Light: "#64748B"},
+		BorderInactive: lipgloss.AdaptiveColor{Dark: "#2A3B34", Light: "#CBD5E1"},
+	},
+	{
+		Name:           "Hyperion Night",
+		CanvasBg:       lipgloss.AdaptiveColor{Dark: "#0B0E14", Light: "#F8FAFC"},
+		SurfaceBg:      lipgloss.AdaptiveColor{Dark: "#151921", Light: "#FFFFFF"},
+		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#1E232F", Light: "#E2E8F0"},
+		PrimaryFrame:   lipgloss.AdaptiveColor{Dark: "#8B5CF6", Light: "#6D28D9"}, // Electric Violet
+		AccentEyes:     lipgloss.AdaptiveColor{Dark: "#06B6D4", Light: "#0284C7"}, // Neon Cyan
+		MintActive:     lipgloss.AdaptiveColor{Dark: "#10B981", Light: "#059669"},
+		AmberPending:   lipgloss.AdaptiveColor{Dark: "#F59E0B", Light: "#D97706"},
+		RoseDanger:     lipgloss.AdaptiveColor{Dark: "#EF4444", Light: "#DC2626"},
+		SlateMuted:     lipgloss.AdaptiveColor{Dark: "#64748B", Light: "#94A3B8"},
+		BorderInactive: lipgloss.AdaptiveColor{Dark: "#262E3D", Light: "#CBD5E1"},
+	},
+}
+
+// CurrentThemeIdx tracks the active palette index.
+var CurrentThemeIdx = 0
+
+// Active Theme Colors (dynamically updated by ApplyTheme)
 var (
-	CanvasBg       = lipgloss.AdaptiveColor{Dark: "#0B0E14", Light: "#F8FAFC"}
-	SurfaceBg      = lipgloss.AdaptiveColor{Dark: "#151921", Light: "#FFFFFF"}
-	ActiveRow      = lipgloss.AdaptiveColor{Dark: "#1E232F", Light: "#E2E8F0"}
-	PrimaryViolet  = lipgloss.AdaptiveColor{Dark: "#7C3AED", Light: "#6D28D9"}
-	ElectricCyan   = lipgloss.AdaptiveColor{Dark: "#06B6D4", Light: "#0284C7"}
-	MintActive     = lipgloss.AdaptiveColor{Dark: "#10B981", Light: "#059669"}
-	AmberPending   = lipgloss.AdaptiveColor{Dark: "#F59E0B", Light: "#D97706"}
-	RoseDanger     = lipgloss.AdaptiveColor{Dark: "#EF4444", Light: "#DC2626"}
-	SlateMuted     = lipgloss.AdaptiveColor{Dark: "#64748B", Light: "#94A3B8"}
-	BorderInactive = lipgloss.AdaptiveColor{Dark: "#262E3D", Light: "#CBD5E1"}
+	CanvasBg       lipgloss.AdaptiveColor
+	SurfaceBg      lipgloss.AdaptiveColor
+	ActiveRow      lipgloss.AdaptiveColor
+	PrimaryViolet  lipgloss.AdaptiveColor
+	ElectricCyan   lipgloss.AdaptiveColor
+	MintActive     lipgloss.AdaptiveColor
+	AmberPending   lipgloss.AdaptiveColor
+	RoseDanger     lipgloss.AdaptiveColor
+	SlateMuted     lipgloss.AdaptiveColor
+	BorderInactive lipgloss.AdaptiveColor
 )
 
-// UI Component Styles
+// UI Component Styles (dynamically updated by ApplyTheme)
 var (
+	TitleStyle          lipgloss.Style
+	HeaderBarStyle      lipgloss.Style
+	ActivePanelBorder   lipgloss.Style
+	InactivePanelBorder lipgloss.Style
+	SelectedRowStyle    lipgloss.Style
+	UnselectedRowStyle  lipgloss.Style
+	HotkeyStyle         lipgloss.Style
+	CommandBarStyle     lipgloss.Style
+	ActivePill          lipgloss.Style
+	PausedPill          lipgloss.Style
+	ArchivedPill        lipgloss.Style
+	TagPill             lipgloss.Style
+)
+
+func init() {
+	ApplyTheme(0)
+}
+
+// CurrentTheme returns the active Palette.
+func CurrentTheme() Palette {
+	return Themes[CurrentThemeIdx]
+}
+
+// ApplyTheme sets all package-level colors and Lipgloss styles to the specified theme index.
+func ApplyTheme(idx int) Palette {
+	if idx < 0 || idx >= len(Themes) {
+		idx = 0
+	}
+	CurrentThemeIdx = idx
+	p := Themes[idx]
+
+	CanvasBg = p.CanvasBg
+	SurfaceBg = p.SurfaceBg
+	ActiveRow = p.ActiveRow
+	PrimaryViolet = p.PrimaryFrame
+	ElectricCyan = p.AccentEyes
+	MintActive = p.MintActive
+	AmberPending = p.AmberPending
+	RoseDanger = p.RoseDanger
+	SlateMuted = p.SlateMuted
+	BorderInactive = p.BorderInactive
+
 	TitleStyle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(ElectricCyan)
+		Bold(true).
+		Foreground(ElectricCyan)
 
 	HeaderBarStyle = lipgloss.NewStyle().
-			Bold(true).
-			Background(SurfaceBg).
-			Padding(0, 1)
+		Bold(true).
+		Background(SurfaceBg).
+		Padding(0, 1)
 
 	ActivePanelBorder = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(PrimaryViolet).
-				Padding(0, 1)
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(PrimaryViolet).
+		Padding(0, 1)
 
 	InactivePanelBorder = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(BorderInactive).
-				Padding(0, 1)
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(BorderInactive).
+		Padding(0, 1)
 
 	SelectedRowStyle = lipgloss.NewStyle().
-				Bold(true).
-				Foreground(lipgloss.Color("#FFFFFF")).
-				Background(ActiveRow)
+		Bold(true).
+		Foreground(lipgloss.Color("#FFFFFF")).
+		Background(ActiveRow)
 
 	UnselectedRowStyle = lipgloss.NewStyle().
-				Foreground(lipgloss.AdaptiveColor{Dark: "#E2E8F0", Light: "#1E293B"})
+		Foreground(lipgloss.AdaptiveColor{Dark: "#E2E8F0", Light: "#1E293B"})
 
 	HotkeyStyle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(ElectricCyan)
+		Bold(true).
+		Foreground(ElectricCyan)
 
 	CommandBarStyle = lipgloss.NewStyle().
-			Foreground(SlateMuted).
-			Padding(0, 1)
+		Foreground(SlateMuted).
+		Padding(0, 1)
 
 	ActivePill = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#FFFFFF")).
-			Background(MintActive).
-			Padding(0, 1)
+		Bold(true).
+		Foreground(lipgloss.Color("#FFFFFF")).
+		Background(MintActive).
+		Padding(0, 1)
 
 	PausedPill = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#000000")).
-			Background(AmberPending).
-			Padding(0, 1)
+		Bold(true).
+		Foreground(lipgloss.Color("#000000")).
+		Background(AmberPending).
+		Padding(0, 1)
 
 	ArchivedPill = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#FFFFFF")).
-			Background(SlateMuted).
-			Padding(0, 1)
+		Foreground(lipgloss.Color("#FFFFFF")).
+		Background(SlateMuted).
+		Padding(0, 1)
 
 	TagPill = lipgloss.NewStyle().
 		Foreground(ElectricCyan).
 		Background(ActiveRow).
 		Padding(0, 1)
-)
+
+	return p
+}
+
+// NextTheme cycles to the next theme palette and returns it.
+func NextTheme() Palette {
+	next := (CurrentThemeIdx + 1) % len(Themes)
+	return ApplyTheme(next)
+}
+
+// SaveThemePreference persists the selected theme name in .watcher/theme.
+func SaveThemePreference(rootDir string) {
+	if rootDir == "" {
+		return
+	}
+	p := filepath.Join(rootDir, ".watcher", "theme")
+	_ = os.WriteFile(p, []byte(CurrentTheme().Name+"\n"), 0644)
+}
+
+// LoadThemePreference loads the persisted theme from .watcher/theme if present.
+func LoadThemePreference(rootDir string) {
+	if rootDir == "" {
+		return
+	}
+	p := filepath.Join(rootDir, ".watcher", "theme")
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	name := strings.TrimSpace(string(data))
+	for i, t := range Themes {
+		if strings.EqualFold(t.Name, name) {
+			ApplyTheme(i)
+			return
+		}
+	}
+}
+
+// RenderInlineLogo returns the 1-line Butterfly-W (>_ ) mark colored by the active theme.
+func RenderInlineLogo() string {
+	frame := lipgloss.NewStyle().Bold(true).Foreground(PrimaryViolet)
+	eyes := lipgloss.NewStyle().Bold(true).Foreground(ElectricCyan)
+	return frame.Render("◥") + eyes.Render(">_") + frame.Render("◤") + " " + frame.Render("WATCHER")
+}
+
+// RenderBannerLogo renders the 3-line Butterfly-W mask with '>' left eye and '_' right eye
+// alongside the Watcher brand header, dynamically styled by the active theme.
+func RenderBannerLogo() string {
+	w := lipgloss.NewStyle().Bold(true).Foreground(PrimaryViolet)
+	e := lipgloss.NewStyle().Bold(true).Foreground(ElectricCyan)
+	muted := lipgloss.NewStyle().Foreground(SlateMuted)
+
+	line1 := w.Render("◥━━━╮╭━━━◤") + "  " + w.Render("WATCHER") + " " + e.Render("v1.0")
+	line2 := w.Render(" ┃") + e.Render(" > ") + w.Render("┃┃") + e.Render(" _ ") + w.Render("┃") + "  " + muted.Render("Parallel AI Thread Cockpit")
+	line3 := w.Render(" ╰━━━╯╰━━━╯") + "  " + muted.Render(fmt.Sprintf("Theme: %s [t]", CurrentTheme().Name))
+
+	return line1 + "\n" + line2 + "\n" + line3
+}

@@ -1,167 +1,185 @@
+<div align="center">
+
+<img src="assets/logo.png" alt="Watcher Logo" width="180" />
+
 # ◈ watcher
 
-> **The Topic Cockpit for AI Workflows.**  
-> Ground every Claude Code, OpenAI Codex, and Antigravity session into an evergreen, git-tracked Knowledge Base. Eliminate context drift and quadratic token costs through disciplined, in-session checkpointing.
+### **Mission Control for Parallel AI Threads.**
+
+**Stop hoarding 20 terminal tabs out of fear of losing a session.**  
+Organize every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
+
+[![Go Version](https://img.shields.io/badge/Go-1.22+-00ADD8?style=flat-square&logo=go)](https://go.dev)
+[![TUI](https://img.shields.io/badge/TUI-Bubbletea_%2B_Lipgloss-7C3AED?style=flat-square)](#)
+[![Agents](https://img.shields.io/badge/Agents-Claude_%7C_Antigravity_%7C_Gemini_%7C_Codex_%7C_Copilot-06B6D4?style=flat-square)](#)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
+
+<br />
+
+<img src="assets/hero-banner.svg" alt="Watcher Hero Banner" width="100%" />
+
+</div>
 
 ---
 
-## 🌟 Why Watcher?
+## ⚡ The Problem: AI Sessions Are Ephemeral. Your Work Isn't.
 
-Modern AI coding agents (Claude Code, OpenAI Codex CLI, Google Antigravity `agy`) are powerful, but their conversational workflows suffer from three fundamental problems:
+If you are a **Staff Engineer, Engineering Manager (SDM), Tech Lead, Architect, or AI Power User**, your day doesn't look like sitting in a single package writing one feature from start to finish.
 
-1. **The Context-Switching & "20 Open Tabs" Trap (Staff Engineers, SDMs & Tech Leads)**: Not all AI work is writing code in a single folder. Staff Engineers, SDMs, and Architects constantly juggle 10–20 parallel threads—RFC reviews, incident post-mortems, org/roadmap planning, cross-repo audits, and design spikes. Without Watcher, you are forced to keep 15 terminal tabs open out of fear of losing a session, manually `mkdir` and `cd` into dummy folders just to keep `--resume` threads separate, and scroll through hundreds of lines of raw chat logs when returning to a thread 4 days later.
-2. **The Amnesiac Session Trap**: Chat sessions are ephemeral. When you close your terminal or run `/clear`, all architectural discoveries, discarded dead-ends, and decisions vanish.
-3. **Quadratic Token Cost Bleed ($O(N^2)$)**: As uncheckpointed sessions drag beyond 20–30 turns, paying for 100k+ input tokens on *every single turn* multiplies costs by $4\times$ to $8\times$, while introducing severe hallucinations and cognitive decay.
-4. **The Multi-Agent Silo**: Decisions made in Claude Code aren't accessible when you switch to Antigravity `agy`, Gemini CLI, Codex, or Copilot.
+Your reality is **constant context-switching across 10–20 parallel threads**:
+- Reviewing 3 cross-team RFCs and architecture proposals
+- Investigating a production latency spike or post-mortem
+- Q4 roadmap, headcount, or strategy planning
+- Prototyping a new auth flow while unblocking a teammate on a database migration
 
-**`watcher`** solves this by shifting the atomic unit of AI work from the **folder or ephemeral chat session** to the **durable Topic**—giving you a single mission-control cockpit (`watcher`) where every workstream has its own executive summary (`topic.md`), decisions, next steps, and resumable session history.
+Today, running CLI agents across those threads forces you into a broken workflow:
+1. **Terminal Tab Hoarding**: Keeping 15 terminal windows open for days because closing a tab means losing track of which session was doing what.
+2. **Manual Folder Gymnastics (`mkdir` & `cd`)**: Creating dummy folders just so `claude --continue` or `agy --continue` doesn't mix your threads together—or worse, running everything in one directory where `--resume` becomes an unsearchable graveyard of unnamed chats.
+3. **The 4-Day Cold-Start Penalty**: Coming back to a thread after 4 days of meetings, resuming a 300-line chat session, and having to re-read the entire scrollback just to remember: *"What did we decide? What's done? What's still open?"*
+4. **Quadratic Token Bleed ($O(N^2)$) & Context Rot**: Resuming a 40-turn session reloads 80,000+ tokens of dead ends and stale tool outputs on *every turn*, multiplying API costs $5\times$ while degrading model reasoning.
 
+---
+
+## 💎 Enter `watcher`: Shift from Ephemeral Sessions to Durable Topics
+
+**`watcher`** gives you a single, keyboard-first terminal cockpit where **Topics** and **Subtopics** are the first-class unit of work.
+
+| Capability | Raw CLI (`--resume` in folders) | **◈ Watcher Cockpit** |
+| :--- | :--- | :--- |
+| **Parallel Threads in One Repo / Home Dir** | ❌ Collides in one flat session list or forces dummy `mkdir`/`cd` folders | ✅ **Unlimited Topics & Subtopics** (`watcher switch`) in the same directory |
+| **Returning After 4 Days** | ❌ Dumped at the bottom of 400 lines of raw chat history | ✅ **Executive MADR Brief (`topic.md`)** + last messages preview on the right pane |
+| **Resuming Past Sessions** | ⚠️ Must remember which directory you started it in | ✅ **Press `Enter` on any `🕒 Session`** under its topic to resume directly |
+| **Token Cost & Context Hygiene** | ❌ $O(N^2)$ token bloat as sessions drag past 30 turns | ✅ **1-Phrase Checkpointing** distills decisions & tasks so new sessions start lean |
+| **Switching Between AI Tools** | ❌ Locked to a single vendor's local SQLite/JSONL cache | ✅ **Cross-Agent Continuity** across `claude`, `agy`, `gemini`, `codex`, and `copilot` |
+| **Git Repository Cleanliness** | ⚠️ Editing `AGENTS.md` / `CLAUDE.md` per task dirties `git status` | ✅ **100% Zero-Diff Steering** via gitignored `.watcher/active` pointer |
+
+---
+
+## 🖥️ Inside the Cockpit
+
+Launch `watcher` from **any project repository**—or directly from your **home directory (`~`)** as your personal engineering mission control:
+
+```text
+◈ WATCHER  workspace ❯ Authentication Overhaul                            ⎇ main [clean]
+╭──────────────────────────────────────────────╮  ╭────────────────────────────────────────────────────────╮
+│ 📁 WORKSPACE TOPICS & TREE (24 items)        │  │ # Authentication & Authorization Overhaul              │
+│                                              │  │                                                        │
+│ ▼ 📁 Authentication Overhaul     ⚡ 2 ● ACTIVE│  │ ## 1. Goal & Requirements                              │
+│     🚀 Launch AI Session...                  │  │ - Migrate legacy session tokens to Ed25519 JWTs        │
+│   ▼ ↳ 📁 JWT Middleware          ⚡ 2 ● ACTIVE│  │ - Support zero-downtime refresh token rotation         │
+│       🚀 Launch AI Session...                │  │                                                        │
+│       🕒 Oct 21 16:15 (agy, 11 turns)        │  │ ## 2. Architectural Decisions (MADR)                   │
+│       📄 topic.md                            │  │ ### ADR-001: HttpOnly SameSite=Strict Refresh Cookies  │
+│   ▶ ↳ 📁 OAuth2 PKCE Flow        ⚡ 1 ● ACTIVE│  │ - Context: Prevent XSS token exfiltration in SPA       │
+│     🕒 Oct 21 18:58 (agy, 4 turns)           │  │ - Decision: Store refresh tokens in HttpOnly cookies   │
+│     🕒 Oct 21 15:00 (claude-code, 10 turns)  │  │                                                        │
+│     📄 topic.md                              │  │ ## 3. Current State & Discoveries                      │
+│     ➕ New Subtopic...                       │  │ - [x] Created refresh_tokens schema migration          │
+│ ▶ 📁 Q4 Architecture RFCs        ⚡ 3 ● ACTIVE│  │ - [ ] Add unit tests for token family reuse detection  │
+│ ▶ 📁 Latency Spike Postmortem    ⚡ 2 ● ACTIVE│  │                                                        │
+│ ➕ Create New Topic...                       │  │ ## 5. Checkpoint History                               │
+│                                              │  │ | chk-02 | 2026-10-21 15:45 | claude | Token rotation  │
+╰──────────────────────────────────────────────╯  ╰────────────────────────────────────────────────────────╯
+ [Enter] Select/Expand/Resume  [s] Launch Agent  [n] New Topic  [e] Edit  [Tab] Pane  [?] Help  [q] Quit
 ```
-                  ┌──────────────────────────────────────────────┐
-                  │               ◈ WATCHER COCKPIT              │
-                  │   Split-Pane TUI (Bubbletea + Glamour)       │
-                  │   Topics Tree │ Rendered MADR Knowledge Base │
-                  └──────────────────────┬───────────────────────┘
-                                         │
-                   Zero-Diff Indirection │ (Symlink: .watcher/active)
-                                         ▼
-                  ┌──────────────────────────────────────────────┐
-                  │          .watcher/topics/<topic>/            │
-                  │  ├── topic.md (MADR Architectural Decisions) │
-                  │  └── sessions.jsonl (Lineage DAG)            │
-                  └──────────────────────┬───────────────────────┘
-                                         │
-              ┌──────────────────────────┼──────────────────────────┐
-              ▼                          ▼                          ▼
-       󰚩 Claude Code             󰄛 Antigravity agy           󰧑 Codex CLI
-   (CLAUDE.md / SKILL.md)      (.gemini/rules/watcher)        (AGENTS.md)
-              │                          │                          │
-              └──────────────────────────┼──────────────────────────┘
-                                         │ In-Session Natural Language
-                                         │ "Checkpoint our progress"
-                                         ▼
-                  ┌──────────────────────────────────────────────┐
-                  │    Deterministic AST Checkpoint Update       │
-                  │  - [x] Check off completed goals             │
-                  │  ⚡ Append to Checkpoint History Table        │
-                  │  💾 Snapshot saved to .watcher/history/      │
-                  └──────────────────────────────────────────────┘
+
+### Zero-Shortcut Ergonomics: One Unified Tree
+Everything lives in a single navigable tree. You don't need to memorize complex keychords—just use **`↑`/`↓`** and press **`Enter`**:
+- **Press `Enter` on a Topic (`📁`)** $\to$ Expands its subtopics, recorded sessions, and markdown files.
+- **Press `Enter` on `🚀 Launch AI Session...`** $\to$ Opens the Agent Launcher (`Claude Code`, `Antigravity agy`, `Gemini CLI`, `OpenAI Codex`, `GitHub Copilot`) and hands 100% of the terminal window to the agent.
+- **Highlight any Past Session (`🕒`)** $\to$ Previews the **last few conversation messages** right in the side window.
+- **Press `Enter` on a Past Session (`🕒`)** $\to$ Immediately **resumes that exact conversation** in your terminal (`agy --conversation <id>`, `claude --resume <id>`, `codex resume <id>`).
+- **Press `Enter` on `➕ New Subtopic...` or `➕ Create New Topic...`** $\to$ Type a single name (e.g. `"OAuth2 PKCE Flow"`); Watcher auto-generates the slug and MADR template.
+
+---
+
+## 🔄 How the Zero-Diff Steering Loop Works
+
+```mermaid
+flowchart LR
+    subgraph Cockpit["1. Watcher TUI Cockpit"]
+        SELECT["Select Topic or Subtopic"]
+        POINTER[".watcher/active -> topics/<slug>"]
+    end
+
+    subgraph Agents["2. Full-Terminal AI Session"]
+        LAUNCH["Claude | Antigravity agy | Gemini | Codex | Copilot"]
+        STATUS["Live Statusline Bar\n📌 topic │ ⚡ 2 chk │ ⚠️ Ctx 48%"]
+    end
+
+    subgraph Memory["3. Evergreen Knowledge Base"]
+        CHECKPOINT["Say 'checkpoint' in chat"]
+        MADR["Updates topic.md\nGoals • MADRs • [x] Tasks • History"]
+    end
+
+    SELECT --> POINTER --> LAUNCH
+    LAUNCH --> STATUS --> CHECKPOINT --> MADR
+    MADR -.->|Next session starts fresh with full context| SELECT
+```
+
+### Live Statusline Hints Inside `agy` & `claude`
+When you run `watcher install --global` (or launch an agent from Watcher), Watcher wires a live telemetry status bar directly into **Antigravity CLI (`agy`)** and **Claude Code (`claude`)**:
+```text
+◈ WATCHER │ 📌 auth-system (Authentication Overhaul) │ ⚡ 2 chk │ 💡 Say "checkpoint" to save progress • "subtopic <name>" to branch
+```
+As your context window fills up, Watcher automatically nudges you before token costs spike:
+```text
+◈ WATCHER │ 📌 auth-system (Authentication Overhaul) │ ⚡ 2 chk │ 🔥 Ctx 68% — type "checkpoint" then /clear to save tokens!
 ```
 
 ---
 
-## ✨ Features
+## 🚀 60-Second Quickstart
 
-- **🌳 Hierarchical Topics & Subtopics**: Break sprawling epics into structured subtopics (`auth-system/oauth-provider`), each maintaining its own goals, Architectural Decision Records (MADRs), and checkpoint logs.
-- **⚡ "Zero-Diff" Git Steering**: `AGENTS.md` is committed once with a static pointer. Switching topics updates a local gitignored symlink (`.watcher/active`). `git diff` produces **0 modified lines**.
-- **🔒 Infallible Session Mapping**:
-  - In-transcript cryptographic fingerprinting (`<!-- watcher:topic=... -->`).
-  - Survives in-session `/clear` and `/compact` via child PID process-tree watching and transcript event tracking.
-  - Multi-terminal isolation via `$WATCHER_TOPIC_PATH` (run parallel topics in separate panes without collision).
-  - Orphan Inbox (`i`): Reconciles rogue CLI runs outside watcher in 1 click.
-- **🎨 "Hyperion Dark" Bubbletea TUI**:
-  - 30% Topic Tree Sidebar / 70% Glamour-rendered Markdown Viewport.
-  - `lipgloss.AdaptiveColor` with dark/light terminal support.
-  - Fuzzy Search (`Ctrl+P` / `/`), Agent Launch Modal (`s`), Checkpoint Timeline (`c`).
-- **💰 Quadratic Cost Guardrail**: Visual indicators urge checkpointing at Turn 15–20. Condensing 100k conversational tokens into a dense 2k `topic.md` saves **45% to 72% on monthly token bills**.
-- **🌐 Global Rules Auto-Discovery**: `watcher install --global` configures Claude Code, Antigravity, and Codex globally. When in a watcher project, rules activate automatically; in normal projects, they stay 100% dormant.
-- **🪟 Multiplexer Native**: Built-in tab & status integration for `cmux` (macOS), `tmux`, `zellij`, and Windows Terminal.
-
----
-
-## 🚀 Quick Start
-
-### 1. Installation
-
+### 1. Build & Install
 ```bash
-# Clone and build with Go
-git clone https://github.com/your-org/watcher.git
+git clone https://github.com/watcher-org/watcher.git
 cd watcher
-go build -o bin/watcher cmd/watcher/main.go
+go build -o bin/watcher ./cmd/watcher
 
-# Install globally to your PATH
-sudo mv bin/watcher /usr/local/bin/  # (Or add bin\watcher.exe to PATH on Windows)
-
-# Install global steering rules to Claude, Antigravity, and Codex
-watcher install --global
+# Install global steering rules & statusline integration for Claude, Antigravity, and Codex
+./bin/watcher install --global
 ```
 
-### 2. Initialize in Your Project
-
-```bash
-cd ~/projects/my-cool-project
-
-# Initialize .watcher directory and zero-diff AGENTS.md
-watcher init
-
-# Create your first topic
-watcher topic new auth-jwt --title "JWT Authentication Overhaul"
-```
-
-### 3. Launch the Cockpit
-
+### 2. Launch the Cockpit Anywhere
+Run `watcher` in any Git repository—or in your home folder (`~`) to manage multi-project threads:
 ```bash
 watcher
 ```
 
-- Navigate topics with `j` / `k` (or arrow keys).
-- Press `s` or `Enter` to open the Agent Launcher.
-- Pick your preferred tool: `[1] Claude Code`, `[2] Antigravity agy`, `[3] Codex CLI`.
-- Code away! The AI will automatically read your topic MADRs and guide you to checkpoint every 15–20 turns.
+### 3. Speak Naturally Inside Your AI Sessions
+Because your agents read `.watcher/active/topic.md` automatically, you never have to leave your chat or memorize CLI flags:
+- 💬 ***"Let's checkpoint our progress"*** $\to$ The agent updates `topic.md`, checks off completed `- [x]` tasks, records new MADR architectural decisions, and appends a row to the Checkpoint History table.
+- 💬 ***"Create a subtopic for Redis rate limiting"*** $\to$ The agent runs `watcher topic new "Redis Rate Limiting" --parent <active-topic>`.
+- 💬 ***"Switch to topic latency-postmortem"*** $\to$ The agent runs `watcher switch latency-postmortem` with zero git diff.
 
 ---
 
-## ⌨️ TUI Keyboard Shortcuts
+## 🛠️ Headless CLI Commands
 
-| Key | Action |
-| :--- | :--- |
-| `j` / `k` or `↓` / `↑` | Navigate topic tree |
-| `Enter` or `s` | Open Agent Launch Modal |
-| `n` | Create new Topic or Subtopic |
-| `/` or `Ctrl+P` | Fuzzy search topics, tags, and MADRs |
-| `Tab` | Switch focus between Tree and Markdown Viewport |
-| `d` / `u` | Scroll Markdown Viewport down / up |
-| `c` | Open Checkpoint Timeline Cards |
-| `e` | Open active `topic.md` in `$EDITOR` |
-| `a` | Archive / Unarchive selected topic |
-| `i` | Open Stray Session Inbox |
-| `?` | Toggle Help Menu |
-| `q` or `Ctrl+C` | Quit |
+For scripts, aliases, and terminal multiplexers (`tmux`, `cmux`, `zellij`, Starship):
 
----
-
-## 💬 In-Session Natural Language Commands
-
-When chatting with Claude Code, Codex, or Antigravity, you never need to remember CLI syntax. Speak naturally:
-
-* *"Let's checkpoint our progress"* $\to$ AI runs `watcher checkpoint`, checks off tasks, and logs the milestone.
-* *"Switch to topic database-migration"* $\to$ AI runs `watcher switch database-migration`.
-* *"Spin off a subtopic for token expiration"* $\to$ AI runs `watcher topic new token-expiry --parent auth-jwt`.
-* *"What did we decide about refresh cookies?"* $\to$ AI quotes the exact ADR from `topic.md`.
-* *"Draft a PR description"* $\to$ AI runs `watcher export pr` and formats your PR.
-
----
-
-## 📁 Repository & File Structure
-
-```
-.watcher/
-├── active                        # Symlink -> topics/<active-topic-id> (Gitignored)
-├── history/                      # Pre-session rollback snapshots (Gitignored)
-├── topics/                       # Git-tracked topic knowledge bases
-│   ├── auth-jwt/
-│   │   ├── topic.md              # Frontmatter + MADR decisions + checkpoints
-│   │   ├── sessions.jsonl        # Session lineage DAG
-│   │   └── subtopics/
-│   │       └── pkce-flow/
-│   │           └── topic.md
-│   └── perf-indexes/
-│       └── topic.md
-└── config.yaml                   # Workspace settings
+```bash
+watcher                        # Launch interactive TUI Cockpit
+watcher init                   # Initialize .watcher/ and static AGENTS.md in current directory
+watcher topic new "My Topic"   # Create a new topic (or add --parent <id> for a subtopic)
+watcher switch <topic-id>      # Switch active topic (zero git diff)
+watcher launch [agent]         # Launch agent in terminal (claude, agy, gemini, codex, copilot)
+watcher resume [session-id]    # Resume the latest (or specified) session on the active topic
+watcher checkpoint -m "..."    # Record a milestone checkpoint on the active topic
+watcher status                 # Show active topic details and checkpoint count
+watcher statusline             # Render live ANSI status bar for agy, claude, or tmux
+watcher install --global       # Install global rules and statusLine hooks
 ```
 
 ---
 
-## 📄 License
+## 📄 Documentation & Architecture
+
+- [**Technical Specification (`SPEC.md`)**](SPEC.md) — Data schemas, zero-diff symlink/junction architecture, and session transcript sync engine.
+- [**UX & Visual Design System (`docs/UX_DESIGN_SPEC.md`)**](docs/UX_DESIGN_SPEC.md) — "Hyperion Dark" color palette, component layout, and TUI ergonomics.
+- [**Agent Protocol (`AGENTS.md`)**](AGENTS.md) — Workspace steering rules and codebase map.
+
+## 📜 License
 
 MIT License. See [LICENSE](LICENSE) for details.

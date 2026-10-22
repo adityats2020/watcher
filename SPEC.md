@@ -6,7 +6,9 @@
 
 ## 1. Problem Statement & Core Loop
 
-Long-running AI coding sessions suffer from context window degradation, high per-turn token costs after turn 20, and lost architectural context across `/clear` or compaction boundaries.
+AI CLI workflows fail in two major ways:
+1. **High-Velocity Context Switching (Staff Engineers, SDMs, Tech Leads)**: Senior technical leaders don't just sit in one package writing code—they switch across a dozen parallel threads (architecture reviews, incident investigations, RFCs, roadmap planning, multi-repo debugging) over days or weeks. Relying on "one folder per thread" forces tedious `mkdir`/`cd` ceremony, fear of closing terminal tabs, and zero executive summary when returning to a thread days later.
+2. **Long-Session Context Rot & Cost**: Long-running AI sessions suffer from context window degradation, high per-turn token costs after turn 20, and lost architectural context across `/clear` or compaction boundaries.
 
 **The Watcher Value Loop**:
 1. **Select or Create Topic**: Organize work into git-tracked topics (`.watcher/topics/<slug>/topic.md`) and nested subtopics (`.watcher/topics/<parent>/subtopics/<slug>/topic.md`).

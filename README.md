@@ -9,11 +9,12 @@
 
 Modern AI coding agents (Claude Code, OpenAI Codex CLI, Google Antigravity `agy`) are powerful, but their conversational workflows suffer from three fundamental problems:
 
-1. **The Amnesiac Session Trap**: Chat sessions are ephemeral. When you close your terminal or run `/clear`, all architectural discoveries, discarded dead-ends, and decisions vanish.
-2. **Quadratic Token Cost Bleed ($O(N^2)$)**: As uncheckpointed sessions drag beyond 20–30 turns, paying for 100k+ input tokens on *every single turn* multiplies costs by $4\times$ to $8\times$, while introducing severe hallucinations and cognitive decay.
-3. **The Multi-Agent Silo**: Decisions made in Claude Code aren't accessible when you switch to Antigravity `agy` for refactoring or Codex for testing.
+1. **The Context-Switching & "20 Open Tabs" Trap (Staff Engineers, SDMs & Tech Leads)**: Not all AI work is writing code in a single folder. Staff Engineers, SDMs, and Architects constantly juggle 10–20 parallel threads—RFC reviews, incident post-mortems, org/roadmap planning, cross-repo audits, and design spikes. Without Watcher, you are forced to keep 15 terminal tabs open out of fear of losing a session, manually `mkdir` and `cd` into dummy folders just to keep `--resume` threads separate, and scroll through hundreds of lines of raw chat logs when returning to a thread 4 days later.
+2. **The Amnesiac Session Trap**: Chat sessions are ephemeral. When you close your terminal or run `/clear`, all architectural discoveries, discarded dead-ends, and decisions vanish.
+3. **Quadratic Token Cost Bleed ($O(N^2)$)**: As uncheckpointed sessions drag beyond 20–30 turns, paying for 100k+ input tokens on *every single turn* multiplies costs by $4\times$ to $8\times$, while introducing severe hallucinations and cognitive decay.
+4. **The Multi-Agent Silo**: Decisions made in Claude Code aren't accessible when you switch to Antigravity `agy`, Gemini CLI, Codex, or Copilot.
 
-**`watcher`** solves this by shifting the atomic unit of development from the **ephemeral session** to the **durable topic**.
+**`watcher`** solves this by shifting the atomic unit of AI work from the **folder or ephemeral chat session** to the **durable Topic**—giving you a single mission-control cockpit (`watcher`) where every workstream has its own executive summary (`topic.md`), decisions, next steps, and resumable session history.
 
 ```
                   ┌──────────────────────────────────────────────┐

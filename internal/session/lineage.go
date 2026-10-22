@@ -210,3 +210,72 @@ func SyncLatestSessionFromTranscript(rootDir, topicID, agent, transcriptPath str
 
 	return SaveSessions(rootDir, topicID, records)
 }
+
+func isUUIDLike(s string) bool {
+	return len(s) == 36 && strings.Count(s, "-") == 4
+}
+
+// NativeConversationID extracts the underlying agent UUID (for agy --conversation <uuid> or claude --resume <uuid>).
+func (r *SessionRecord) NativeConversationID() string {
+	if isUUIDLike(r.SessionID) {
+		return r.SessionID
+	}
+
+	if r.TranscriptPath != "" {
+		slashPath := filepath.ToSlash(r.TranscriptPath)
+		parts := strings.Split(slashPath, "/")
+		for i, p := range parts {
+			if p == "brain" && i+1 < len(parts) && isUUIDLike(parts[i+1]) {
+				return parts[i+1]
+			}
+		}
+		base := strings.TrimSuffix(filepath.Base(r.TranscriptPath), ".jsonl")
+		if isUUIDLike(base) {
+			return base
+		}
+	}
+
+	return ""
+}
+
+// BuildResumeCommandArgs returns the executable command name and CLI flags to resume a recorded session.
+func BuildResumeCommandArgs(rec *SessionRecord) (string, []string) {
+	if rec == nil {
+		return "claude", []string{"--continue"}
+	}
+
+	agentLower := strings.ToLower(rec.Agent)
+	nativeID := rec.NativeConversationID()
+
+	switch {
+	case strings.Contains(agentLower, "agy") || strings.Contains(agentLower, "antigravity"):
+		if nativeID != "" {
+			return "agy", []string{"--conversation", nativeID}
+		}
+		return "agy", []string{"--continue"}
+
+	case strings.Contains(agentLower, "claude"):
+		if nativeID != "" {
+			return "claude", []string{"--resume", nativeID}
+		}
+		return "claude", []string{"--continue"}
+
+	case strings.Contains(agentLower, "codex"):
+		if nativeID != "" {
+			return "codex", []string{"resume", nativeID}
+		}
+		return "codex", []string{"resume", "--last"}
+
+	case strings.Contains(agentLower, "copilot"):
+		return "copilot", []string{}
+
+	case strings.Contains(agentLower, "gemini"):
+		return "gemini", []string{}
+
+	default:
+		if nativeID != "" {
+			return "claude", []string{"--resume", nativeID}
+		}
+		return "claude", []string{"--continue"}
+	}
+}

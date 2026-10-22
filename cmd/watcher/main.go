@@ -44,6 +44,8 @@ func main() {
 		cmdInstall()
 	case "launch", "run":
 		cmdLaunch()
+	case "resume":
+		cmdResume()
 	case "help", "--help", "-h":
 		printHelp()
 	default:
@@ -89,7 +91,12 @@ func runTUI() {
 	}
 
 	if tuiModel, ok := finalModel.(ui.Model); ok && tuiModel.PendingLaunch != nil {
-		launchAgentInTerminal(root, tuiModel.PendingLaunch.Topic, tuiModel.PendingLaunch.Agent.Command, "tui-launch")
+		pl := tuiModel.PendingLaunch
+		trigger := "tui-launch"
+		if pl.IsResume {
+			trigger = "tui-resume"
+		}
+		launchAgentInTerminal(root, pl.Topic, pl.Agent.Command, trigger, pl.Agent.Args...)
 	}
 }
 
@@ -396,8 +403,12 @@ func cmdInstall() {
 
 func cmdLaunch() {
 	agent := "claude"
+	var extraArgs []string
 	if len(os.Args) > 2 && !strings.HasPrefix(os.Args[2], "-") {
 		agent = os.Args[2]
+		if len(os.Args) > 3 {
+			extraArgs = os.Args[3:]
+		}
 	}
 
 	root := getRoot()
@@ -407,10 +418,36 @@ func cmdLaunch() {
 		os.Exit(1)
 	}
 
-	launchAgentInTerminal(root, t, agent, "cli-launch")
+	launchAgentInTerminal(root, t, agent, "cli-launch", extraArgs...)
 }
 
-func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger string) {
+func cmdResume() {
+	root := getRoot()
+	t, err := steering.GetActiveTopic(root)
+	if err != nil || t == nil {
+		fmt.Println("Error: No active topic selected. Run 'watcher switch <topic>' first.")
+		os.Exit(1)
+	}
+
+	records, _ := session.ListSessions(root, t.ID)
+	var target *session.SessionRecord
+	if len(os.Args) > 2 {
+		wantID := os.Args[2]
+		for i := range records {
+			if records[i].SessionID == wantID || records[i].NativeConversationID() == wantID {
+				target = &records[i]
+				break
+			}
+		}
+	} else if len(records) > 0 {
+		target = &records[len(records)-1]
+	}
+
+	cmdName, args := session.BuildResumeCommandArgs(target)
+	launchAgentInTerminal(root, t, cmdName, "cli-resume", args...)
+}
+
+func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger string, args ...string) {
 	execPath, err := exec.LookPath(agent)
 	if err != nil {
 		fmt.Printf("Error: Command '%s' is not installed or not in PATH.\n", agent)
@@ -434,27 +471,38 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	mut := checkpoint.NewMutator()
 	_, _ = mut.CreateSnapshot(root, t)
 
-	// Record session in JSONL lineage ledger
-	_ = session.RecordSession(root, t.ID, session.SessionRecord{
-		SessionID: fmt.Sprintf("session-%d", time.Now().Unix()),
-		TopicID:   t.ID,
-		Agent:     agent,
-		Trigger:   trigger,
-		StartedAt: time.Now().UTC(),
-	})
+	isResume := strings.Contains(trigger, "resume")
+	if !isResume {
+		// Record new session in JSONL lineage ledger
+		_ = session.RecordSession(root, t.ID, session.SessionRecord{
+			SessionID: fmt.Sprintf("session-%d", time.Now().Unix()),
+			TopicID:   t.ID,
+			Agent:     agent,
+			Trigger:   trigger,
+			StartedAt: time.Now().UTC(),
+		})
+	}
 
 	// Set terminal window/tab title via OSC 0 escape sequence
 	fmt.Printf("\x1b]0;◈ WATCHER: %s (%s) — %s\x07", t.ID, t.DisplayTitle(), agent)
 	defer fmt.Print("\x1b]0;\x07")
 
-	fmt.Printf("\n◈ WATCHER: Handing over terminal to %s...\n", agent)
+	cmdDisplay := agent
+	if len(args) > 0 {
+		cmdDisplay = agent + " " + strings.Join(args, " ")
+	}
+	if isResume {
+		fmt.Printf("\n◈ WATCHER: Resuming session in terminal (%s)...\n", cmdDisplay)
+	} else {
+		fmt.Printf("\n◈ WATCHER: Handing over terminal to %s...\n", cmdDisplay)
+	}
 	fmt.Printf("  Active Topic: %s (%s)\n", t.ID, t.DisplayTitle())
 	fmt.Printf("  Topic File:   %s\n", t.FilePath)
 	fmt.Printf("  Steering:     AGENTS.md -> .watcher/active/topic.md\n")
 	fmt.Printf("  Status Line:  Enabled (📌 %s │ ⚡ %d checkpoints)\n", t.ID, len(t.Checkpoints))
 	fmt.Println(strings.Repeat("─", 64))
 
-	cmd := exec.Command(execPath)
+	cmd := exec.Command(execPath, args...)
 	cmd.Dir = root
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout

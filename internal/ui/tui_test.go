@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/watcher-org/watcher/internal/session"
 	"github.com/watcher-org/watcher/internal/topic"
 	"github.com/watcher-org/watcher/internal/ui"
 )
@@ -296,5 +297,50 @@ func TestTUILaunchExitsTUIForTerminalTakeover(t *testing.T) {
 		if m.PendingLaunch.Agent.Command != "claude" {
 			t.Errorf("expected PendingLaunch agent command to be claude")
 		}
+	}
+}
+
+func TestTUIEnterOnSessionResumesSession(t *testing.T) {
+	tempDir := setupTestWorkspace(t)
+	defer os.RemoveAll(tempDir)
+
+	_ = session.RecordSession(tempDir, "auth-system", session.SessionRecord{
+		SessionID: "9903fa08-cd8d-45f9-80bd-d8e8683ca232",
+		TopicID:   "auth-system",
+		Agent:     "agy",
+		Turns:     4,
+	})
+
+	m, err := ui.NewModel(tempDir)
+	if err != nil {
+		t.Fatalf("NewModel failed: %v", err)
+	}
+
+	sessIdx := -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeSession {
+			sessIdx = i
+			break
+		}
+	}
+	if sessIdx == -1 {
+		t.Fatalf("expected session item in unified tree")
+	}
+
+	m.SelectedIdx = sessIdx
+	newM, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+
+	if cmd == nil {
+		t.Errorf("expected tea.Quit command when pressing Enter on a session")
+	}
+	if m.PendingLaunch == nil || !m.PendingLaunch.IsResume {
+		t.Fatalf("expected PendingLaunch with IsResume=true")
+	}
+	if m.PendingLaunch.Agent.Command != "agy" {
+		t.Errorf("expected agy command, got %s", m.PendingLaunch.Agent.Command)
+	}
+	if len(m.PendingLaunch.Agent.Args) != 2 || m.PendingLaunch.Agent.Args[0] != "--conversation" || m.PendingLaunch.Agent.Args[1] != "9903fa08-cd8d-45f9-80bd-d8e8683ca232" {
+		t.Errorf("expected [--conversation 9903fa08-...], got %v", m.PendingLaunch.Agent.Args)
 	}
 }

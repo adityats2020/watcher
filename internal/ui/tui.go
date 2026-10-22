@@ -25,8 +25,10 @@ type sessionExitMsg struct {
 
 // PendingLaunchInfo records an agent launch request to be executed after TUI exit.
 type PendingLaunchInfo struct {
-	Topic *topic.Topic
-	Agent modals.AgentOption
+	Topic      *topic.Topic
+	Agent      modals.AgentOption
+	IsResume   bool
+	SessionRec *session.SessionRecord
 }
 
 // Model is the main Bubbletea TUI application model.
@@ -368,7 +370,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				})
 
 			case ItemTypeSession:
+				if item.Topic != nil && item.SessionRec != nil {
+					return m, m.resumeSession(item.Topic, item.SessionRec)
+				}
 				m.refreshPreview()
+			}
+
+		case "r":
+			item := m.selectedItem()
+			if item != nil && item.Type == ItemTypeSession && item.Topic != nil && item.SessionRec != nil {
+				return m, m.resumeSession(item.Topic, item.SessionRec)
 			}
 
 		case "s":
@@ -503,6 +514,29 @@ func (m *Model) launchAgent() tea.Cmd {
 	return tea.Quit
 }
 
+func (m *Model) resumeSession(t *topic.Topic, rec *session.SessionRecord) tea.Cmd {
+	cmdName, args := session.BuildResumeCommandArgs(rec)
+	if _, err := exec.LookPath(cmdName); err != nil {
+		m.ToastMsg = fmt.Sprintf("Cannot resume: '%s' is not installed or not in PATH.", cmdName)
+		return nil
+	}
+
+	_ = steering.SetActiveTopic(m.RootDir, t)
+
+	m.PendingLaunch = &PendingLaunchInfo{
+		Topic: t,
+		Agent: modals.AgentOption{
+			Name:    rec.Agent,
+			Command: cmdName,
+			Args:    args,
+		},
+		IsResume:   true,
+		SessionRec: rec,
+	}
+
+	return tea.Quit
+}
+
 func (m Model) View() string {
 	if m.Width == 0 {
 		return "Initializing Watcher..."
@@ -606,7 +640,7 @@ func (m Model) renderFooter() string {
 		return theme.CommandBarStyle.Render("💡 " + m.ToastMsg)
 	}
 
-	commands := "[Enter] Select/Expand  [s] Launch Agent  [n] New Topic  [e] Edit  [Tab] Switch Pane  [?] Help  [q] Quit"
+	commands := "[Enter] Select/Expand/Resume  [s] Launch Agent  [n] New Topic  [e] Edit  [Tab] Pane  [?] Help  [q] Quit"
 	return theme.CommandBarStyle.Render(commands)
 }
 

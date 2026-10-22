@@ -358,7 +358,10 @@ func FormatSessionMarkdown(topicTitle string, rec *SessionRecord, messages []Ses
 	if rec.Summary != "" {
 		sb.WriteString(fmt.Sprintf("| **Summary** | %s |\n", rec.Summary))
 	}
-	sb.WriteString("\n---\n\n")
+	cmdName, resumeArgs := BuildResumeCommandArgs(rec)
+	resumeCmdStr := strings.TrimSpace(cmdName + " " + strings.Join(resumeArgs, " "))
+	sb.WriteString(fmt.Sprintf("| **Resume Action** | Press `Enter` (`%s`) |\n", resumeCmdStr))
+	sb.WriteString("\n> 💡 **Press `Enter` on this session to resume it directly in your terminal.**\n\n---\n\n")
 
 	sb.WriteString("## 💬 Recent Conversation Messages\n\n")
 

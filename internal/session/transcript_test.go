@@ -136,4 +136,15 @@ func TestAntigravityTranscriptEnrichmentAndUserRequestClean(t *testing.T) {
 	if records[0].Messages[0].Content != "how would you improve the ux for watcher?" {
 		t.Errorf("expected clean user request without XML tags, got %q", records[0].Messages[0].Content)
 	}
+
+	// Test BuildResumeCommandArgs with UUID extracted from brain transcript path
+	recWithBrain := &session.SessionRecord{
+		SessionID:      "session-1792634281",
+		Agent:          "agy",
+		TranscriptPath: `C:\Users\adity\.gemini\antigravity-cli\brain\9903fa08-cd8d-45f9-80bd-d8e8683ca232\.system_generated\logs\transcript.jsonl`,
+	}
+	cmdName, args := session.BuildResumeCommandArgs(recWithBrain)
+	if cmdName != "agy" || len(args) != 2 || args[0] != "--conversation" || args[1] != "9903fa08-cd8d-45f9-80bd-d8e8683ca232" {
+		t.Errorf("expected agy --conversation 9903fa08-..., got %s %v", cmdName, args)
+	}
 }

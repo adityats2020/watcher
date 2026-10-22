@@ -80,9 +80,14 @@ func runTUI() {
 	}
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
-	if _, err := p.Run(); err != nil {
+	finalModel, err := p.Run()
+	if err != nil {
 		fmt.Printf("Error running watcher: %v\n", err)
 		os.Exit(1)
+	}
+
+	if tuiModel, ok := finalModel.(ui.Model); ok && tuiModel.PendingLaunch != nil {
+		launchAgentInTerminal(root, tuiModel.PendingLaunch.Topic, tuiModel.PendingLaunch.Agent.Command, "tui-launch")
 	}
 }
 
@@ -299,6 +304,10 @@ func cmdLaunch() {
 		os.Exit(1)
 	}
 
+	launchAgentInTerminal(root, t, agent, "cli-launch")
+}
+
+func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger string) {
 	execPath, err := exec.LookPath(agent)
 	if err != nil {
 		fmt.Printf("Error: Command '%s' is not installed or not in PATH.\n", agent)
@@ -319,7 +328,7 @@ func cmdLaunch() {
 		SessionID: fmt.Sprintf("session-%d", time.Now().Unix()),
 		TopicID:   t.ID,
 		Agent:     agent,
-		Trigger:   "cli-launch",
+		Trigger:   trigger,
 	})
 
 	fmt.Printf("\n◈ WATCHER: Handing over terminal to %s...\n", agent)
@@ -345,6 +354,7 @@ func cmdLaunch() {
 	} else {
 		fmt.Printf("◈ WATCHER: %s session completed cleanly. Knowledge base refreshed.\n", agent)
 	}
+	fmt.Println("◈ WATCHER: Returned to shell.")
 }
 
 func printHelp() {

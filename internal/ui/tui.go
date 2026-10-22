@@ -7,13 +7,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/watcher-org/watcher/internal/checkpoint"
 	"github.com/watcher-org/watcher/internal/session"
 	"github.com/watcher-org/watcher/internal/steering"
 	"github.com/watcher-org/watcher/internal/topic"
@@ -23,6 +21,12 @@ import (
 
 type sessionExitMsg struct {
 	err error
+}
+
+// PendingLaunchInfo records an agent launch request to be executed after TUI exit.
+type PendingLaunchInfo struct {
+	Topic *topic.Topic
+	Agent modals.AgentOption
 }
 
 // Model is the main Bubbletea TUI application model.
@@ -36,6 +40,7 @@ type Model struct {
 	Viewport         viewport.Model
 	Launcher         modals.LauncherModal
 	ShowLauncher     bool
+	PendingLaunch    *PendingLaunchInfo
 	NewTopic         modals.NewTopicModal
 	ShowNewTopic     bool
 	ShowHelp         bool
@@ -504,8 +509,6 @@ func (m *Model) launchAgent() tea.Cmd {
 		return nil
 	}
 
-	m.ShowLauncher = false
-	m.Launcher.ErrorMsg = ""
 	curr := m.selectedTopic()
 	if curr == nil {
 		return nil
@@ -513,26 +516,15 @@ func (m *Model) launchAgent() tea.Cmd {
 
 	_ = steering.SetActiveTopic(m.RootDir, curr)
 
-	mut := checkpoint.NewMutator()
-	_, _ = mut.CreateSnapshot(m.RootDir, curr)
+	m.ShowLauncher = false
+	m.Launcher.ErrorMsg = ""
+	m.PendingLaunch = &PendingLaunchInfo{
+		Topic: curr,
+		Agent: selected,
+	}
 
-	cmd := m.Launcher.BuildCommand(m.RootDir)
-
-	cmd.Env = append(os.Environ(),
-		fmt.Sprintf("WATCHER_TOPIC_ID=%s", curr.ID),
-		fmt.Sprintf("WATCHER_TOPIC_PATH=%s", curr.FilePath),
-	)
-
-	_ = session.RecordSession(m.RootDir, curr.ID, session.SessionRecord{
-		SessionID: fmt.Sprintf("session-%d", time.Now().Unix()),
-		TopicID:   curr.ID,
-		Agent:     selected.Name,
-		Trigger:   "launch",
-	})
-
-	return tea.ExecProcess(cmd, func(err error) tea.Msg {
-		return sessionExitMsg{err}
-	})
+	// Cleanly exit TUI cockpit so the AI agent takes over 100% of the terminal
+	return tea.Quit
 }
 
 func (m Model) View() string {

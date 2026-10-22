@@ -261,3 +261,40 @@ func TestTUIQuit(t *testing.T) {
 		t.Errorf("expected quit cmd after 'q'")
 	}
 }
+
+func TestTUILaunchExitsTUIForTerminalTakeover(t *testing.T) {
+	tempDir := setupTestWorkspace(t)
+	defer os.RemoveAll(tempDir)
+
+	m, err := ui.NewModel(tempDir)
+	if err != nil {
+		t.Fatalf("NewModel failed: %v", err)
+	}
+
+	// Open launcher with 's'
+	newM, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	m = newM.(ui.Model)
+	if !m.ShowLauncher {
+		t.Fatalf("expected ShowLauncher true")
+	}
+
+	// Press Enter to launch agent at index 0 (Claude Code)
+	newM, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+
+	// Since claude is installed, it should set PendingLaunch and return tea.Quit
+	if m.Launcher.Agents[0].IsAvailable() {
+		if cmd == nil {
+			t.Errorf("expected tea.Quit command on launch")
+		}
+		if m.PendingLaunch == nil {
+			t.Fatalf("expected PendingLaunch to be populated")
+		}
+		if m.PendingLaunch.Topic == nil || m.PendingLaunch.Topic.ID != "auth-system" {
+			t.Errorf("expected PendingLaunch topic to be auth-system")
+		}
+		if m.PendingLaunch.Agent.Command != "claude" {
+			t.Errorf("expected PendingLaunch agent command to be claude")
+		}
+	}
+}

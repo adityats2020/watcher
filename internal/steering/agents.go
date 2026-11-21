@@ -136,12 +136,12 @@ func InitWatcherWorkspace(rootDir string) error {
 			})
 		}
 
-		// 2. Second Starter Topic: architecture-decisions
-		archTop, err := topic.CreateTopic(rootDir, "architecture-decisions", "Core Architecture & MADR Decisions", []string{"architecture", "madr"}, "")
+		// 2. Second Starter Topic: core-architecture
+		archTop, err := topic.CreateTopic(rootDir, "core-architecture", "Core Architecture & MADR Decisions", []string{"architecture", "madr"}, "")
 		if err == nil && archTop != nil {
-			_ = session.RecordSession(rootDir, "architecture-decisions", session.SessionRecord{
+			_ = session.RecordSession(rootDir, "core-architecture", session.SessionRecord{
 				SessionID: "sess-arch-01",
-				TopicID:   "architecture-decisions",
+				TopicID:   "core-architecture",
 				Agent:     "antigravity-agy",
 				Trigger:   "launch",
 				StartedAt: now.Add(-10 * time.Minute),

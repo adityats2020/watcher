@@ -125,7 +125,7 @@ Because your agents read `.watcher/active/topic.md` automatically, you never hav
 
 ## 🛠️ Headless CLI Commands
 
-For scripts, aliases, and terminal multiplexers (`tmux`, `cmux`, `zellij`, Starship):
+For scripts, aliases, and terminal multiplexers (`cmux`, `wmux`, `Herdr`, `tmux`):
 
 ```bash
 watcher                        # Launch interactive TUI Cockpit
@@ -139,6 +139,42 @@ watcher status                 # Show active topic details and checkpoint count
 watcher statusline             # Render live ANSI status bar for agy, claude, or tmux
 watcher install --global       # Install global rules and statusLine hooks
 ```
+
+---
+
+## 🎯 Real-World Use Cases
+
+1. **Parallel Workstreams in a Single Repo**: Juggling *Auth Refactor*, *Webhook Retries*, *Prod Latency Investigation*, and *Flaky Tests* inside the same repository root without turning `--resume` into an unnamed soup of 30 mixed sessions.
+2. **Multi-Day Features Without Context Rot**: Saying `"checkpoint"` at milestones distills MADR decisions and `[x]` progress into `topic.md`, so tomorrow's session starts crisp in ~1,500 tokens instead of replaying 100k+ tokens of dead-end debugging.
+3. **Mid-Feature Tangents & Rabbit Holes (`Subtopics`)**: Saying `"subtopic Redis TLS Timeout"` branches a focused child topic when an unexpected bug pops up mid-task—keeping your main thread's context window clean while automatically grouping both tabs together in `cmux`, `wmux`, `Herdr`, or `tmux`.
+4. **Multi-Agent Tag-Teaming**: Scoping architecture and MADRs in **Claude Code**, handing implementation of a subtopic to **Antigravity (`agy`)** or **OpenAI Codex**, and running a review pass in **Gemini CLI**—all sharing the exact same `topic.md` decisions and history.
+5. **Home-Directory (`~`) Mission Control for Staff+ & EMs**: Running `watcher` from `~` to organize cross-repo RFC reviews, architecture critiques, roadmap/headcount planning, and vendor evaluations that don't belong inside any single code repository.
+6. **Live Incident Response & Post-Mortems**: Creating an incident topic where hypotheses, ruled-out causes, and mitigations are checkpointed as you debug—leaving you with a ready-made chronological post-mortem the moment the incident closes.
+7. **Async PR Review Cycles Days Later**: Moving a topic into **`🗄️ Archived`** (`a`) once a PR is opened, then restoring it days later when review comments arrive so the agent immediately remembers *why* every architectural trade-off was made.
+8. **Team Handoffs & Git-Tracked Architectural Memory**: Committing `.watcher/topics/` to Git so teammates (and their AI agents on different machines) inherit the exact MADR constraints, completed tasks, and checkpoint timeline instead of losing context inside one laptop's `~/.claude/` cache.
+
+---
+
+## ❓ FAQ
+
+### "Can't I just keep my context in a folder and use `claude --resume`?"
+**Yes—for a single task in an isolated folder over an afternoon, `cd folder && claude --resume` works great.** Plain-folder `--resume` starts running into limits when you work inside shared repositories over days and weeks:
+1. **You can't `mkdir` a new folder for every task inside one repo.** Multiple parallel threads (features, bug investigations, RFCs) share the same repo root, turning folder-level `--resume` into one flat, unnamed list of mixed sessions.
+2. **A raw chat scrollback is not distilled architectural state.** `--resume` replays every dead end, 500-line stack trace, and reverted edit—triggering context rot and quadratic token bloat. Watcher's `topic.md` + checkpoints distill *what was decided*, *what is done*, and *what is next* so a fresh session is up to speed on turn 1.
+3. **Local CLI session caches lock you into one AI tool on one laptop.** You can't easily hand a `~/.claude/` session off to `agy`, `codex`, `gemini`, or a teammate. `.watcher/topics/` is vendor-neutral Markdown you can read, search, and commit to Git.
+4. **Automation & multiplexer hygiene.** Watcher keeps `AGENTS.md`/`CLAUDE.md` zero-diff and automatically organizes open tabs across `cmux`, `wmux`, `Herdr`, and `tmux`.
+
+### "Why not just use a separate `git worktree` per task?"
+`git worktree` is great when you need simultaneous, conflicting edits to tracked source files on disk—and Watcher works cleanly inside worktrees too. But creating a full worktree for every bug investigation, sub-problem, architecture review, or PR follow-up forces you to duplicate `node_modules`, build caches, `.env` files, and port bindings. Switching topic context in Watcher updates a single gitignored pointer (`.watcher/active`) in `<5ms` with zero disk duplication.
+
+### "Does Watcher wrap my AI CLI in a proxy or add terminal latency?"
+**No.** Watcher obeys a strict **Full Terminal Handover** invariant: once you pick an agent and topic, Watcher updates `.watcher/active`, exits Bubbletea cleanly (`tea.Quit`), and hands raw `Stdin`/`Stdout`/`Stderr` directly to the underlying CLI (`claude`, `agy`, `gemini`, `codex`, `copilot`). There is no PTY middleware, zero keystroke latency, and 100% native terminal rendering.
+
+### "Does switching topics dirty `git status` by rewriting `AGENTS.md` or `CLAUDE.md`?"
+**Never.** `AGENTS.md`, `CLAUDE.md`, and `.gemini/rules/watcher.md` stay 100% static once initialized and simply instruct agents to read `.watcher/active/topic.md` (or `$WATCHER_TOPIC_PATH`). Switching topics only updates the gitignored `.watcher/active` symlink/junction, keeping `git diff` completely clean.
+
+### "When do I NOT need Watcher?"
+Skip Watcher for quick one-off terminal questions, single-turn shell scripts, or standalone throwaway directories where you will never return after closing the terminal.
 
 ---
 

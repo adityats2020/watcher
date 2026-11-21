@@ -22,6 +22,9 @@ func SetActiveTopic(rootDir string, t *topic.Topic) error {
 		// Remove Windows junction if it exists
 		_ = exec.Command("cmd", "/c", "rmdir", activeLink).Run()
 	}
+	if fi, err := os.Lstat(activeLink); err == nil && fi.IsDir() && fi.Mode()&os.ModeSymlink == 0 {
+		_ = os.RemoveAll(activeLink)
+	}
 
 	// Record active target in a fallback reference file for maximum compatibility
 	targetRef := filepath.Join(rootDir, ".watcher", "active.target")
@@ -76,13 +79,8 @@ func GetActiveTopic(rootDir string) (*topic.Topic, error) {
 		}
 	}
 
-	// Next check direct active symlink topic.md
-	activeTopicFile := filepath.Join(rootDir, ".watcher", "active", "topic.md")
-	if _, err := os.Stat(activeTopicFile); err == nil {
-		return topic.ParseTopicFile(activeTopicFile)
-	}
-
-	// Next check active.target fallback file
+	// Next check active.target so callers always get the canonical .watcher/topics/... path
+	// even if .watcher/active fell back to a plain directory copy on Windows.
 	targetRef := filepath.Join(rootDir, ".watcher", "active.target")
 	if data, err := os.ReadFile(targetRef); err == nil {
 		slug := strings.TrimSpace(string(data))
@@ -101,6 +99,15 @@ func GetActiveTopic(rootDir string) (*topic.Topic, error) {
 				}
 			}
 		}
+	}
+
+	// Fallback: inspect .watcher/active/topic.md directly (resolving symlinks when possible)
+	activeTopicFile := filepath.Join(rootDir, ".watcher", "active", "topic.md")
+	if _, err := os.Stat(activeTopicFile); err == nil {
+		if resolved, err := filepath.EvalSymlinks(activeTopicFile); err == nil {
+			activeTopicFile = resolved
+		}
+		return topic.ParseTopicFile(activeTopicFile)
 	}
 
 	return nil, fmt.Errorf("no active topic currently selected")

@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/watcher-org/watcher/internal/mux"
 	"github.com/watcher-org/watcher/internal/session"
 	"github.com/watcher-org/watcher/internal/steering"
 	"github.com/watcher-org/watcher/internal/topic"
@@ -68,6 +69,7 @@ type Model struct {
 	BannerTarget     int
 	CursorBlink      bool
 	IdleTicks        int
+	LiveRefreshTick  int
 }
 
 // NewModel initializes the TUI model.
@@ -149,7 +151,7 @@ func (m *Model) refreshPreview() {
 	}
 
 	switch item.Type {
-	case ItemTypeTopic, ItemTypeActionLaunch, ItemTypeActionNewSubtopic:
+	case ItemTypeTopic, ItemTypeActionLaunch, ItemTypeActionNewSubtopic, ItemTypeActionArchive:
 		if item.Topic != nil {
 			rendered, err := m.GlamourRender.Render(item.Topic.BodyMarkdown)
 			if err != nil {
@@ -186,6 +188,14 @@ func (m *Model) refreshPreview() {
 			m.Viewport.SetContent(fmt.Sprintf("Error reading file: %v", err))
 		}
 
+	case ItemTypeArchivedGroup:
+		summary := fmt.Sprintf("# 🗄️ Archived Topics (%d)\n\nOlder or completed topics are grouped here to keep your main workspace uncluttered.\n\n- Press **`Enter`** or **`→`** to expand and browse archived topics.\n- Select any archived topic and press **`a`** to restore it to your main workspace tree.\n- You can still expand an archived topic to launch or resume an AI session at any time.", item.ArchivedCount)
+		if rendered, err := m.GlamourRender.Render(summary); err == nil {
+			m.Viewport.SetContent(rendered)
+		} else {
+			m.Viewport.SetContent(summary)
+		}
+
 	case ItemTypeActionNewRoot:
 		m.Viewport.SetContent(theme.TitleStyle.Render("➕ Create a New Topic") + "\n\nPress 'Enter' to open the topic creation form.")
 	}
@@ -207,10 +217,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if previewWidth < 24 {
 			previewWidth = 24
 		}
-		bodyHeight := m.Height - 5
-		if bodyHeight < 10 {
-			bodyHeight = 10
-		}
+		bodyHeight := m.computeBodyHeight()
 
 		innerPreviewWidth := max(20, previewWidth-4)
 		m.Viewport.Width = innerPreviewWidth
@@ -250,6 +257,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// Steady-state tick: blink the '_' cursor eye and auto-collapse banner after ~3.5s
 		m.CursorBlink = !m.CursorBlink
+		m.LiveRefreshTick++
+		if m.LiveRefreshTick >= 3 {
+			m.LiveRefreshTick = 0
+			m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+			if len(m.TreeItems) == 0 {
+				m.SelectedIdx = 0
+			} else if m.SelectedIdx >= len(m.TreeItems) {
+				m.SelectedIdx = len(m.TreeItems) - 1
+			}
+		}
 		if m.BannerTarget > 0 {
 			m.IdleTicks++
 			if m.IdleTicks >= 7 {
@@ -338,6 +355,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "enter":
 				cmd := m.launchAgent()
 				return m, cmd
+			case "g":
+				m.spawnGroupedTabFromModal()
+				return m, nil
 			}
 			return m, nil
 		}
@@ -354,6 +374,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "ctrl+c", "q":
 			return m, tea.Quit
+
+		case "esc":
+			if m.ActivePane == 1 {
+				m.ActivePane = 0
+				m.ToastMsg = ""
+			}
 
 		case "tab":
 			m.ActivePane = 1 - m.ActivePane
@@ -395,6 +421,132 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "u":
 			m.Viewport.HalfViewUp()
 
+		case "right", "l":
+			if m.ActivePane == 0 {
+				item := m.selectedItem()
+				if item != nil && item.Type == ItemTypeArchivedGroup {
+					if !m.ExpandedMap[ArchivedGroupKey] {
+						m.ExpandedMap[ArchivedGroupKey] = true
+						m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+						m.adjustTreeScroll()
+						m.refreshPreview()
+					} else if m.SelectedIdx+1 < len(m.TreeItems) {
+						m.SelectedIdx++
+						m.adjustTreeScroll()
+						m.refreshPreview()
+					}
+				} else if item != nil && item.Type == ItemTypeTopic && item.Topic != nil {
+					if !m.ExpandedMap[item.Topic.ID] {
+						m.ExpandedMap[item.Topic.ID] = true
+						_ = steering.SetActiveTopic(m.RootDir, item.Topic)
+						m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+						m.adjustTreeScroll()
+						m.refreshPreview()
+					} else if m.SelectedIdx+1 < len(m.TreeItems) {
+						m.SelectedIdx++
+						m.adjustTreeScroll()
+						m.refreshPreview()
+					}
+				}
+			}
+
+		case "left", "h":
+			if m.ActivePane == 0 {
+				item := m.selectedItem()
+				if item != nil {
+					if item.Type == ItemTypeArchivedGroup {
+						if m.ExpandedMap[ArchivedGroupKey] {
+							m.ExpandedMap[ArchivedGroupKey] = false
+							m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+							m.adjustTreeScroll()
+							m.refreshPreview()
+						}
+					} else if item.InArchived {
+						if item.Type == ItemTypeTopic && item.Topic != nil {
+							if m.ExpandedMap[item.Topic.ID] {
+								m.ExpandedMap[item.Topic.ID] = false
+								m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+								m.adjustTreeScroll()
+								m.refreshPreview()
+							} else if item.Depth == 2 && item.ParentID != "" {
+								parentID := item.ParentID
+								m.ExpandedMap[parentID] = false
+								m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+								for i, itm := range m.TreeItems {
+									if itm.InArchived && itm.Type == ItemTypeTopic && itm.Topic != nil && itm.Topic.ID == parentID {
+										m.SelectedIdx = i
+										break
+									}
+								}
+								m.adjustTreeScroll()
+								m.refreshPreview()
+							} else {
+								m.ExpandedMap[ArchivedGroupKey] = false
+								m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+								for i, itm := range m.TreeItems {
+									if itm.Type == ItemTypeArchivedGroup {
+										m.SelectedIdx = i
+										break
+									}
+								}
+								m.adjustTreeScroll()
+								m.refreshPreview()
+							}
+						} else if item.Topic != nil {
+							ownerID := item.Topic.ID
+							m.ExpandedMap[ownerID] = false
+							m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+							for i, itm := range m.TreeItems {
+								if itm.InArchived && itm.Type == ItemTypeTopic && itm.Topic != nil && itm.Topic.ID == ownerID {
+									m.SelectedIdx = i
+									break
+								}
+							}
+							m.adjustTreeScroll()
+							m.refreshPreview()
+						}
+					} else if item.Type == ItemTypeTopic && item.Topic != nil {
+						if m.ExpandedMap[item.Topic.ID] {
+							// Collapse currently expanded topic/subtopic
+							m.ExpandedMap[item.Topic.ID] = false
+							m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+							m.adjustTreeScroll()
+							m.refreshPreview()
+						} else if item.Topic.ParentTopic != "" {
+							// Collapsed subtopic -> jump up to parent topic and collapse it
+							parentID := item.Topic.ParentTopic
+							m.ExpandedMap[parentID] = false
+							m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+							for i, itm := range m.TreeItems {
+								if itm.Type == ItemTypeTopic && itm.Topic != nil && itm.Topic.ID == parentID {
+									m.SelectedIdx = i
+									break
+								}
+							}
+							m.adjustTreeScroll()
+							m.refreshPreview()
+						}
+					} else if item.Topic != nil {
+						// Child item (action, session, file) -> collapse owning topic and select its header
+						ownerID := item.Topic.ID
+						m.ExpandedMap[ownerID] = false
+						m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+						for i, itm := range m.TreeItems {
+							if itm.Type == ItemTypeTopic && itm.Topic != nil && itm.Topic.ID == ownerID {
+								m.SelectedIdx = i
+								break
+							}
+						}
+						m.adjustTreeScroll()
+						m.refreshPreview()
+					}
+				}
+			} else {
+				// Pressing Left arrow from the right-hand preview pane returns focus to the sidebar tree
+				m.ActivePane = 0
+				m.ToastMsg = ""
+			}
+
 		case "enter":
 			item := m.selectedItem()
 			if item == nil {
@@ -402,6 +554,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 			switch item.Type {
+			case ItemTypeArchivedGroup:
+				m.ExpandedMap[ArchivedGroupKey] = !m.ExpandedMap[ArchivedGroupKey]
+				m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+				m.adjustTreeScroll()
+				m.refreshPreview()
+
 			case ItemTypeTopic:
 				// ENTER on a topic toggles expansion to reveal subtopics, sessions, and files!
 				m.ExpandedMap[item.Topic.ID] = !m.ExpandedMap[item.Topic.ID]
@@ -432,11 +590,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.NewTopic.ParentIdx = 0
 				m.ShowNewTopic = true
 
+			case ItemTypeActionArchive:
+				if item.Topic != nil {
+					m.toggleArchiveTopic(item.Topic)
+				}
+
 			case ItemTypeFile:
-				editorCmd := findEditor(item.FilePath)
-				return m, tea.ExecProcess(editorCmd, func(err error) tea.Msg {
-					return sessionExitMsg{err}
-				})
+				// Focus the Markdown Preview pane to read/scroll the file cleanly inside Watcher
+				// (avoids trapping the user in nano/vi on Enter; 'e' remains available for external editing)
+				m.refreshPreview()
+				m.ActivePane = 1
+				m.ToastMsg = "Viewing file in preview pane (↑/↓ to scroll, Left/Tab/Esc for tree, 'e' for external editor)"
+				return m, nil
 
 			case ItemTypeSession:
 				if item.Topic != nil && item.SessionRec != nil {
@@ -489,17 +654,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case "a":
-			curr := m.selectedTopic()
-			if curr != nil {
-				if curr.Status == topic.StatusArchived {
-					curr.Status = topic.StatusActive
-				} else {
-					curr.Status = topic.StatusArchived
-				}
-				_ = topic.SaveTopic(curr)
-				m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
-				m.ToastMsg = fmt.Sprintf("Topic '%s' status: %s", curr.ID, curr.Status)
-			}
+			m.toggleArchiveTopic(m.selectedTopic())
 
 		case "t":
 			p := theme.NextTheme()
@@ -523,11 +678,40 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
-func (m *Model) adjustTreeScroll() {
-	bodyHeight := m.Height - 5
-	if bodyHeight < 5 {
-		bodyHeight = 5
+func (m *Model) toggleArchiveTopic(curr *topic.Topic) {
+	if curr == nil {
+		return
 	}
+	restored := false
+	if curr.Status == topic.StatusArchived {
+		curr.Status = topic.StatusActive
+		restored = true
+		m.ToastMsg = fmt.Sprintf("Restored '%s' from Archived", curr.ID)
+	} else {
+		curr.Status = topic.StatusArchived
+		m.ToastMsg = fmt.Sprintf("Moved '%s' to Archived", curr.ID)
+	}
+	_ = topic.SaveTopic(curr)
+	m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+	if restored {
+		for i, itm := range m.TreeItems {
+			if itm.Type == ItemTypeTopic && itm.Topic != nil && itm.Topic.ID == curr.ID {
+				m.SelectedIdx = i
+				break
+			}
+		}
+	}
+	if len(m.TreeItems) == 0 {
+		m.SelectedIdx = 0
+	} else if m.SelectedIdx >= len(m.TreeItems) {
+		m.SelectedIdx = len(m.TreeItems) - 1
+	}
+	m.adjustTreeScroll()
+	m.refreshPreview()
+}
+
+func (m *Model) adjustTreeScroll() {
+	bodyHeight := m.computeBodyHeight()
 	headerLines := 3
 	if m.BannerLines > 0 {
 		headerLines = m.BannerLines + 4
@@ -598,6 +782,30 @@ func (m *Model) launchAgent() tea.Cmd {
 	return tea.Quit
 }
 
+func (m *Model) spawnGroupedTabFromModal() {
+	if m.Launcher.SelectedIdx >= len(m.Launcher.Agents) {
+		return
+	}
+	selected := m.Launcher.Agents[m.Launcher.SelectedIdx]
+	if !selected.IsAvailable() {
+		m.Launcher.ErrorMsg = fmt.Sprintf("'%s' is not installed or not in PATH.", selected.Command)
+		return
+	}
+	curr := m.selectedTopic()
+	if curr == nil {
+		return
+	}
+	_ = steering.SetActiveTopic(m.RootDir, curr)
+	kind, err := mux.SpawnGroupedTab(m.RootDir, curr, selected.Command, nil, selected.Args...)
+	if err != nil {
+		m.Launcher.ErrorMsg = err.Error()
+		return
+	}
+	m.ShowLauncher = false
+	m.Launcher.ErrorMsg = ""
+	m.ToastMsg = fmt.Sprintf("Spawned %s in %s sidebar group '%s'", selected.Command, kind, curr.GroupID())
+}
+
 func (m *Model) resumeSession(t *topic.Topic, rec *session.SessionRecord) tea.Cmd {
 	cmdName, args := session.BuildResumeCommandArgs(rec)
 	if _, err := exec.LookPath(cmdName); err != nil {
@@ -646,10 +854,7 @@ func (m Model) View() string {
 	if previewWidth < 24 {
 		previewWidth = 24
 	}
-	bodyHeight := m.Height - 5
-	if bodyHeight < 10 {
-		bodyHeight = 10
-	}
+	bodyHeight := m.computeBodyHeight()
 
 	innerTreeWidth := max(16, treeWidth-2)
 	innerPreviewWidth := max(20, previewWidth-2)
@@ -709,7 +914,42 @@ func (m Model) renderHeader() string {
 	left := fmt.Sprintf("%s  %s ❯ %s", brand, path, crumb)
 	right := lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(fmt.Sprintf("🎨 %s [t]  ⎇ main", theme.CurrentTheme().Name))
 
-	space := m.Width - lipgloss.Width(left) - lipgloss.Width(right) - 2
+	maxContentW := m.Width - 2
+	if maxContentW < 10 {
+		maxContentW = 10
+	}
+
+	if lipgloss.Width(left)+1+lipgloss.Width(right) > maxContentW {
+		right = lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("[t] Theme")
+		if lipgloss.Width(left)+1+lipgloss.Width(right) > maxContentW {
+			right = ""
+		}
+	}
+
+	availLeft := maxContentW
+	if right != "" {
+		availLeft = maxContentW - lipgloss.Width(right) - 1
+	}
+	if lipgloss.Width(left) > availLeft && availLeft > 4 {
+		prefixW := lipgloss.Width(fmt.Sprintf("%s  %s ❯ ", brand, path))
+		maxCrumb := availLeft - prefixW
+		if maxCrumb >= 4 && lipgloss.Width(topicBreadcrumb) > maxCrumb {
+			runes := []rune(topicBreadcrumb)
+			for len(runes) > 1 && lipgloss.Width(string(runes)+"..") > maxCrumb {
+				runes = runes[:len(runes)-1]
+			}
+			crumb = lipgloss.NewStyle().Foreground(theme.ElectricCyan).Bold(true).Render(string(runes) + "..")
+			left = fmt.Sprintf("%s  %s ❯ %s", brand, path, crumb)
+		}
+		if lipgloss.Width(left) > availLeft {
+			left = lipgloss.NewStyle().MaxWidth(availLeft).Render(left)
+		}
+	}
+
+	if right == "" {
+		return theme.HeaderBarStyle.Width(m.Width).Render(left)
+	}
+	space := maxContentW - lipgloss.Width(left) - lipgloss.Width(right)
 	if space < 1 {
 		space = 1
 	}
@@ -753,13 +993,135 @@ func (m Model) renderTreeContent(width, height int) string {
 	return sb.String()
 }
 
-func (m Model) renderFooter() string {
-	if m.ToastMsg != "" {
-		return theme.CommandBarStyle.Render("💡 " + m.ToastMsg)
+func (m Model) computeBodyHeight() int {
+	fLines := len(m.buildFooterLines(m.Width))
+	if fLines < 1 {
+		fLines = 1
+	}
+	bh := m.Height - (4 + fLines)
+	if bh < 6 {
+		bh = max(3, m.Height-(3+fLines))
+	}
+	return bh
+}
+
+func (m Model) buildFooterLines(totalWidth int) []string {
+	availW := totalWidth - 2
+	if availW < 20 {
+		availW = 20
 	}
 
-	commands := "[Enter] Select/Expand/Resume  [s] Launch  [n] New Topic  [t] Theme  [e] Edit  [Tab] Pane  [?] Help  [q] Quit"
-	return theme.CommandBarStyle.Render(commands)
+	if m.ToastMsg != "" {
+		return wrapFooterText("💡 "+m.ToastMsg, availW)
+	}
+
+	archiveCmd := "[a] Archive"
+	if itm := m.selectedItem(); itm != nil && (itm.InArchived || (itm.Topic != nil && itm.Topic.Status == topic.StatusArchived)) {
+		archiveCmd = "[a] Restore"
+	}
+	tokens := []string{
+		"[←/→] Collapse/Expand",
+		"[Enter] Select/Expand/Resume",
+		"[s] Launch",
+		"[n] New Topic",
+		archiveCmd,
+		"[t] Theme",
+		"[e] Edit",
+		"[Tab] Pane",
+		"[?] Help",
+		"[q] Quit",
+	}
+
+	var lines []string
+	currLine := ""
+	for _, tok := range tokens {
+		if currLine == "" {
+			currLine = tok
+			continue
+		}
+		cand := currLine + "  " + tok
+		if lipgloss.Width(cand) <= availW {
+			currLine = cand
+		} else {
+			lines = append(lines, currLine)
+			currLine = tok
+		}
+	}
+	if currLine != "" {
+		lines = append(lines, currLine)
+	}
+	if len(lines) == 0 {
+		return []string{""}
+	}
+	return lines
+}
+
+func wrapFooterText(text string, maxW int) []string {
+	if maxW < 8 {
+		maxW = 8
+	}
+	if lipgloss.Width(text) <= maxW {
+		return []string{text}
+	}
+	var lines []string
+	curr := ""
+	for _, word := range strings.Fields(text) {
+		if curr == "" {
+			if lipgloss.Width(word) <= maxW {
+				curr = word
+				continue
+			}
+			chunk := ""
+			for _, r := range word {
+				cand := chunk + string(r)
+				if lipgloss.Width(cand) > maxW && chunk != "" {
+					lines = append(lines, chunk)
+					chunk = string(r)
+				} else {
+					chunk = cand
+				}
+			}
+			curr = chunk
+			continue
+		}
+		cand := curr + " " + word
+		if lipgloss.Width(cand) <= maxW {
+			curr = cand
+		} else {
+			lines = append(lines, curr)
+			if lipgloss.Width(word) <= maxW {
+				curr = word
+			} else {
+				chunk := ""
+				for _, r := range word {
+					c2 := chunk + string(r)
+					if lipgloss.Width(c2) > maxW && chunk != "" {
+						lines = append(lines, chunk)
+						chunk = string(r)
+					} else {
+						chunk = c2
+					}
+				}
+				curr = chunk
+			}
+		}
+	}
+	if curr != "" {
+		lines = append(lines, curr)
+	}
+	if len(lines) == 0 {
+		return []string{""}
+	}
+	return lines
+}
+
+func (m Model) renderFooter() string {
+	lines := m.buildFooterLines(m.Width)
+	rendered := make([]string, 0, len(lines))
+	for _, line := range lines {
+		rendered = append(rendered, theme.CommandBarStyle.Render(line))
+	}
+	return strings.Join(rendered, "\n")
 }
 
 func (m Model) renderHelpModal() string {
@@ -768,6 +1130,7 @@ func (m Model) renderHelpModal() string {
 	sb.WriteString(theme.TitleStyle.Render("KEYBOARD & WORKFLOW GUIDE") + "\n\n")
 	sb.WriteString("Navigation & Unified Tree:\n")
 	sb.WriteString("  [↑/↓ or j/k]   Move selection in tree or scroll preview\n")
+	sb.WriteString("  [←/→ or h/l]   Collapse / Expand topic tree node\n")
 	sb.WriteString("  [Enter]        Expand/collapse topic, resume session, or open file\n")
 	sb.WriteString("  [Tab]          Switch focus between Sidebar Tree and Markdown Preview\n")
 	sb.WriteString("  [d / u]        Scroll preview down / up half-page\n\n")
@@ -777,7 +1140,7 @@ func (m Model) renderHelpModal() string {
 	sb.WriteString("  [n]            Create a new Topic or Subtopic\n")
 	sb.WriteString("  [t]            Cycle UI & Logo color theme (persisted in .watcher/theme)\n")
 	sb.WriteString("  [e]            Open selected file or topic.md in editor\n")
-	sb.WriteString("  [a]            Toggle Active / Archived status on topic\n")
+	sb.WriteString("  [a]            Move to / Restore from Archived group\n")
 	sb.WriteString("  [? / Esc]      Close this help guide\n")
 	sb.WriteString("  [q / Ctrl+C]   Quit Watcher\n")
 

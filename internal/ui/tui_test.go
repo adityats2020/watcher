@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/watcher-org/watcher/internal/session"
 	"github.com/watcher-org/watcher/internal/topic"
 	"github.com/watcher-org/watcher/internal/ui"
@@ -133,7 +134,7 @@ func TestTUIKeyNavigation(t *testing.T) {
 		t.Errorf("expected ShowLauncher false after Esc")
 	}
 
-	// 6. Press 'a' (toggle archive on topic at index 0)
+	// 6. Press 'a' (toggle archive on topic at index 0 -> moves into Archived group)
 	m.ActivePane = 0
 	m.SelectedIdx = 0
 	currTopic := m.TreeItems[0].Topic
@@ -142,6 +143,67 @@ func TestTUIKeyNavigation(t *testing.T) {
 	m = newM.(ui.Model)
 	if currTopic.Status == initialStatus {
 		t.Errorf("expected topic status to toggle after 'a'")
+	}
+}
+
+func TestTUIArchiveMovesTopicToArchivedGroup(t *testing.T) {
+	tempDir := setupTestWorkspace(t)
+	defer os.RemoveAll(tempDir)
+
+	m, err := ui.NewModel(tempDir)
+	if err != nil {
+		t.Fatalf("NewModel failed: %v", err)
+	}
+	newM, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m = newM.(ui.Model)
+
+	// Archive first topic (auth-system) with 'a'
+	m.SelectedIdx = 0
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	m = newM.(ui.Model)
+
+	// Find 🗄️ Archived (1) group in collapsed state
+	archIdx := -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeTopic && itm.Topic != nil && itm.Topic.ID == "auth-system" {
+			t.Fatalf("expected archived topic auth-system to be hidden until Archived group is expanded")
+		}
+		if itm.Type == ui.ItemTypeArchivedGroup {
+			archIdx = i
+		}
+	}
+	if archIdx == -1 {
+		t.Fatalf("expected ItemTypeArchivedGroup after archiving a topic")
+	}
+
+	// Expand Archived group with Right arrow
+	m.SelectedIdx = archIdx
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	m = newM.(ui.Model)
+
+	archivedItemIdx := -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeTopic && itm.Topic != nil && itm.Topic.ID == "auth-system" && itm.InArchived {
+			archivedItemIdx = i
+			break
+		}
+	}
+	if archivedItemIdx == -1 {
+		t.Fatalf("expected auth-system inside expanded Archived group")
+	}
+
+	// Restore auth-system back to main tree with 'a'
+	m.SelectedIdx = archivedItemIdx
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	m = newM.(ui.Model)
+
+	for _, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeArchivedGroup {
+			t.Errorf("expected Archived group to disappear once last archived topic is restored")
+		}
+	}
+	if sel := m.TreeItems[m.SelectedIdx]; sel.Type != ui.ItemTypeTopic || sel.Topic == nil || sel.Topic.ID != "auth-system" || sel.InArchived {
+		t.Errorf("expected restored topic auth-system to be focused in main tree, got %+v", sel)
 	}
 }
 
@@ -181,6 +243,34 @@ func TestTUIEnterExpansion(t *testing.T) {
 	}
 	if len(m.TreeItems) != initialCount {
 		t.Errorf("expected %d items after re-expanding, got %d", initialCount, len(m.TreeItems))
+	}
+
+	// Press Left arrow to collapse auth-system
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyLeft})
+	m = newM.(ui.Model)
+	if m.ExpandedMap["auth-system"] {
+		t.Errorf("expected auth-system to be collapsed after Left arrow")
+	}
+
+	// Press Right arrow to expand auth-system
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	m = newM.(ui.Model)
+	if !m.ExpandedMap["auth-system"] {
+		t.Errorf("expected auth-system to be expanded after Right arrow")
+	}
+
+	// Press Right arrow again on already-expanded topic -> steps into first child (idx 1)
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	m = newM.(ui.Model)
+	if m.SelectedIdx != 1 {
+		t.Errorf("expected Right arrow on expanded topic to select first child (idx 1), got %d", m.SelectedIdx)
+	}
+
+	// Press Left arrow from child item -> collapses parent topic and returns cursor to parent topic (idx 0)
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyLeft})
+	m = newM.(ui.Model)
+	if m.SelectedIdx != 0 || m.ExpandedMap["auth-system"] {
+		t.Errorf("expected Left arrow from child to collapse parent and select idx 0, got idx=%d expanded=%v", m.SelectedIdx, m.ExpandedMap["auth-system"])
 	}
 }
 
@@ -314,6 +404,13 @@ func TestTUIEnterOnSessionResumesSession(t *testing.T) {
 	tempDir := setupTestWorkspace(t)
 	defer os.RemoveAll(tempDir)
 
+	// Ensure a mock 'agy' executable is in PATH so resume works in any sandbox/CI environment
+	fakeBin := tempDir + "/bin"
+	_ = os.MkdirAll(fakeBin, 0755)
+	_ = os.WriteFile(fakeBin+"/agy.exe", []byte("mock"), 0755)
+	_ = os.WriteFile(fakeBin+"/agy", []byte("#!/bin/sh\n"), 0755)
+	t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
 	_ = session.RecordSession(tempDir, "auth-system", session.SessionRecord{
 		SessionID: "9903fa08-cd8d-45f9-80bd-d8e8683ca232",
 		TopicID:   "auth-system",
@@ -403,3 +500,74 @@ func TestTUILongMarkdownNeverScrollsOrSwallowsLogo(t *testing.T) {
 		t.Errorf("expected Butterfly-W logo to remain visible when previewing huge markdown file")
 	}
 }
+
+func TestTUIFooterWrapsOnNarrowWindowAndShowsArchive(t *testing.T) {
+	tempDir := setupTestWorkspace(t)
+	defer os.RemoveAll(tempDir)
+
+	m, err := ui.NewModel(tempDir)
+	if err != nil {
+		t.Fatalf("NewModel failed: %v", err)
+	}
+
+	// 1. Narrow terminal width (72x24) -> bottom menu must wrap cleanly without exceeding width or height
+	newM, _ := m.Update(tea.WindowSizeMsg{Width: 72, Height: 24})
+	m = newM.(ui.Model)
+
+	view := m.View()
+	if !strings.Contains(view, "[a] Archive") {
+		t.Errorf("expected footer to include '[a] Archive', got:\n%s", view)
+	}
+	lines := strings.Split(view, "\n")
+	if len(lines) > 24 {
+		t.Errorf("expected total view lines <= 24 on wrapped narrow terminal, got %d lines", len(lines))
+	}
+	for i, line := range lines {
+		if w := lipgloss.Width(line); w > 72 {
+			t.Errorf("line %d exceeds terminal width 72 (width=%d): %q", i, w, line)
+		}
+	}
+
+	// 2. Navigate to inline Archive Topic action and press Enter -> moves topic into Archived group
+	archiveActionIdx := -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeActionArchive {
+			archiveActionIdx = i
+			break
+		}
+	}
+	if archiveActionIdx == -1 {
+		t.Fatalf("expected ItemTypeActionArchive in expanded topic tree")
+	}
+	m.SelectedIdx = archiveActionIdx
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+
+	// Find and expand Archived group
+	archIdx := -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeArchivedGroup {
+			archIdx = i
+			break
+		}
+	}
+	if archIdx == -1 {
+		t.Fatalf("expected Archived group after Enter on inline Archive action")
+	}
+	m.SelectedIdx = archIdx
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	m = newM.(ui.Model)
+
+	// Select archived topic inside Archived group and clear toast -> footer switches to [a] Restore
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeTopic && itm.InArchived {
+			m.SelectedIdx = i
+			break
+		}
+	}
+	m.ToastMsg = ""
+	if archivedView := m.View(); !strings.Contains(archivedView, "[a] Restore") {
+		t.Errorf("expected footer to show '[a] Restore' when archived topic is selected, got:\n%s", archivedView)
+	}
+}
+

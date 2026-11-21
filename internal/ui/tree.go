@@ -19,36 +19,69 @@ const (
 	ItemTypeTopic ItemType = iota
 	ItemTypeActionLaunch
 	ItemTypeActionNewSubtopic
+	ItemTypeActionArchive
 	ItemTypeSession
 	ItemTypeFile
+	ItemTypeArchivedGroup
 	ItemTypeActionNewRoot
 )
 
+// ArchivedGroupKey tracks the collapsed/expanded state of the 🗄️ Archived group in ExpandedMap.
+const ArchivedGroupKey = "__archived__"
+
 // TreeItem represents a single visible line in the unified tree.
 type TreeItem struct {
-	Type       ItemType
-	Topic      *topic.Topic
-	IsSub      bool
-	ParentID   string
-	SessionRec *session.SessionRecord
-	FilePath   string
-	FileName   string
-	Depth      int
-	Expanded   bool
+	Type          ItemType
+	Topic         *topic.Topic
+	IsSub         bool
+	ParentID      string
+	SessionRec    *session.SessionRecord
+	FilePath      string
+	FileName      string
+	Depth         int
+	Expanded      bool
+	LiveSessions  int
+	ArchivedCount int
+	InArchived    bool
 }
 
-// BuildUnifiedTree generates a unified tree containing topics, subtopics, sessions, files, and actions.
+// BuildUnifiedTree generates a unified tree containing topics, subtopics, sessions, files, archived group, and actions.
 func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[string]bool) []TreeItem {
 	var items []TreeItem
+	liveCounts := session.LiveSessionCounts(rootDir)
+
+	var archivedRoots []*topic.Topic
+	var archivedOrphanSubs []*topic.Topic
 
 	for _, t := range topics {
+		if t.Status == topic.StatusArchived {
+			archivedRoots = append(archivedRoots, t)
+			continue
+		}
+
+		// Collect any archived subtopics even if the open parent topic is collapsed
+		for _, sub := range t.Subtopics {
+			if sub.Status == topic.StatusArchived {
+				archivedOrphanSubs = append(archivedOrphanSubs, sub)
+			}
+		}
+
 		isExpanded := expandedMap[t.ID]
+		live := liveCounts[t.ID]
+		if !isExpanded {
+			for _, sub := range t.Subtopics {
+				if sub.Status != topic.StatusArchived {
+					live += liveCounts[sub.ID]
+				}
+			}
+		}
 		items = append(items, TreeItem{
-			Type:     ItemTypeTopic,
-			Topic:    t,
-			IsSub:    false,
-			Depth:    0,
-			Expanded: isExpanded,
+			Type:         ItemTypeTopic,
+			Topic:        t,
+			IsSub:        false,
+			Depth:        0,
+			Expanded:     isExpanded,
+			LiveSessions: live,
 		})
 
 		if isExpanded {
@@ -60,16 +93,20 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 				FileName: "🚀 Launch AI Session...",
 			})
 
-			// 2. Subtopics
+			// 2. Open Subtopics (archived subtopics are grouped under Archived)
 			for _, sub := range t.Subtopics {
+				if sub.Status == topic.StatusArchived {
+					continue
+				}
 				isSubExpanded := expandedMap[sub.ID]
 				items = append(items, TreeItem{
-					Type:     ItemTypeTopic,
-					Topic:    sub,
-					IsSub:    true,
-					ParentID: t.ID,
-					Depth:    1,
-					Expanded: isSubExpanded,
+					Type:         ItemTypeTopic,
+					Topic:        sub,
+					IsSub:        true,
+					ParentID:     t.ID,
+					Depth:        1,
+					Expanded:     isSubExpanded,
+					LiveSessions: liveCounts[sub.ID],
 				})
 
 				if isSubExpanded {
@@ -80,20 +117,159 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 						FileName: "🚀 Launch AI Session...",
 					})
 					// Subtopic sessions and files
-					items = appendTopicChildren(rootDir, sub, 2, items)
+					items = appendTopicChildrenInTree(rootDir, sub, 2, false, items)
+					items = append(items, TreeItem{
+						Type:     ItemTypeActionArchive,
+						Topic:    sub,
+						Depth:    2,
+						FileName: "🗄️ Archive Topic",
+					})
 				}
 			}
 
 			// 3. Root Topic Sessions and Files
-			items = appendTopicChildren(rootDir, t, 1, items)
+			items = appendTopicChildrenInTree(rootDir, t, 1, false, items)
 
-			// 4. Quick New Subtopic Action
+			// 4. Quick New Subtopic & Archive Actions
 			items = append(items, TreeItem{
 				Type:     ItemTypeActionNewSubtopic,
 				Topic:    t,
 				Depth:    1,
 				FileName: "➕ New Subtopic...",
 			})
+			items = append(items, TreeItem{
+				Type:     ItemTypeActionArchive,
+				Topic:    t,
+				Depth:    1,
+				FileName: "🗄️ Archive Topic",
+			})
+		}
+	}
+
+	// Collapsible Archived parent node containing archived root topics and archived subtopics
+	totalArchived := len(archivedRoots) + len(archivedOrphanSubs)
+	if totalArchived > 0 {
+		archExpanded := expandedMap[ArchivedGroupKey]
+		archivedLive := 0
+		if !archExpanded {
+			for _, t := range archivedRoots {
+				archivedLive += liveCounts[t.ID]
+				for _, sub := range t.Subtopics {
+					archivedLive += liveCounts[sub.ID]
+				}
+			}
+			for _, sub := range archivedOrphanSubs {
+				archivedLive += liveCounts[sub.ID]
+			}
+		}
+
+		items = append(items, TreeItem{
+			Type:          ItemTypeArchivedGroup,
+			Depth:         0,
+			Expanded:      archExpanded,
+			ArchivedCount: totalArchived,
+			LiveSessions:  archivedLive,
+			FileName:      fmt.Sprintf("🗄️ Archived (%d)", totalArchived),
+		})
+
+		if archExpanded {
+			for _, t := range archivedRoots {
+				isArchTopicExpanded := expandedMap[t.ID]
+				live := liveCounts[t.ID]
+				if !isArchTopicExpanded {
+					for _, sub := range t.Subtopics {
+						live += liveCounts[sub.ID]
+					}
+				}
+				items = append(items, TreeItem{
+					Type:         ItemTypeTopic,
+					Topic:        t,
+					IsSub:        false,
+					InArchived:   true,
+					Depth:        1,
+					Expanded:     isArchTopicExpanded,
+					LiveSessions: live,
+				})
+
+				if isArchTopicExpanded {
+					items = append(items, TreeItem{
+						Type:       ItemTypeActionLaunch,
+						Topic:      t,
+						InArchived: true,
+						Depth:      2,
+						FileName:   "🚀 Launch AI Session...",
+					})
+					for _, sub := range t.Subtopics {
+						isSubExpanded := expandedMap[sub.ID]
+						items = append(items, TreeItem{
+							Type:         ItemTypeTopic,
+							Topic:        sub,
+							IsSub:        true,
+							InArchived:   true,
+							ParentID:     t.ID,
+							Depth:        2,
+							Expanded:     isSubExpanded,
+							LiveSessions: liveCounts[sub.ID],
+						})
+						if isSubExpanded {
+							items = append(items, TreeItem{
+								Type:       ItemTypeActionLaunch,
+								Topic:      sub,
+								InArchived: true,
+								Depth:      3,
+								FileName:   "🚀 Launch AI Session...",
+							})
+							items = appendTopicChildrenInTree(rootDir, sub, 3, true, items)
+							items = append(items, TreeItem{
+								Type:       ItemTypeActionArchive,
+								Topic:      sub,
+								InArchived: true,
+								Depth:      3,
+								FileName:   "↩️ Restore Topic",
+							})
+						}
+					}
+					items = appendTopicChildrenInTree(rootDir, t, 2, true, items)
+					items = append(items, TreeItem{
+						Type:       ItemTypeActionArchive,
+						Topic:      t,
+						InArchived: true,
+						Depth:      2,
+						FileName:   "↩️ Restore Topic",
+					})
+				}
+			}
+
+			for _, sub := range archivedOrphanSubs {
+				isSubExpanded := expandedMap[sub.ID]
+				items = append(items, TreeItem{
+					Type:         ItemTypeTopic,
+					Topic:        sub,
+					IsSub:        true,
+					InArchived:   true,
+					ParentID:     sub.ParentTopic,
+					Depth:        1,
+					Expanded:     isSubExpanded,
+					LiveSessions: liveCounts[sub.ID],
+				})
+				if isSubExpanded {
+					items = append(items, TreeItem{
+						Type:       ItemTypeActionLaunch,
+						Topic:      sub,
+						InArchived: true,
+						Depth:      2,
+						FileName:   "🚀 Launch AI Session...",
+					})
+					items = appendTopicChildrenInTree(rootDir, sub, 2, true, items)
+					items = append(items, TreeItem{
+						Type:       ItemTypeActionArchive,
+						Topic:      sub,
+						InArchived: true,
+						Depth:      2,
+						FileName:   "↩️ Restore Topic",
+					})
+				}
+			}
 		}
 	}
 
@@ -107,7 +283,7 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 	return items
 }
 
-func appendTopicChildren(rootDir string, t *topic.Topic, depth int, items []TreeItem) []TreeItem {
+func appendTopicChildrenInTree(rootDir string, t *topic.Topic, depth int, inArchived bool, items []TreeItem) []TreeItem {
 	// Sessions from sessions.jsonl
 	records, _ := session.ListSessions(rootDir, t.ID)
 	for i := len(records) - 1; i >= 0; i-- {
@@ -119,6 +295,7 @@ func appendTopicChildren(rootDir string, t *topic.Topic, depth int, items []Tree
 		items = append(items, TreeItem{
 			Type:       ItemTypeSession,
 			Topic:      t,
+			InArchived: inArchived,
 			SessionRec: &rec,
 			Depth:      depth,
 			FileName:   fmt.Sprintf("🕒 %s (%s, %d turns)", rec.StartedAt.Local().Format("Jan 02 15:04"), rec.Agent, turns),
@@ -133,11 +310,12 @@ func appendTopicChildren(rootDir string, t *topic.Topic, depth int, items []Tree
 				continue
 			}
 			items = append(items, TreeItem{
-				Type:     ItemTypeFile,
-				Topic:    t,
-				FilePath: filepath.Join(dir, e.Name()),
-				FileName: "📄 " + e.Name(),
-				Depth:    depth,
+				Type:       ItemTypeFile,
+				Topic:      t,
+				InArchived: inArchived,
+				FilePath:   filepath.Join(dir, e.Name()),
+				FileName:   "📄 " + e.Name(),
+				Depth:      depth,
 			})
 		}
 	}
@@ -165,32 +343,25 @@ func RenderTreeItem(item TreeItem, isSelected bool, width int) string {
 		}
 
 		var statusBadge string
-		if width >= 32 {
-			switch item.Topic.Status {
-			case topic.StatusActive:
-				statusBadge = lipgloss.NewStyle().Foreground(theme.MintActive).Bold(true).Render("● ACTIVE")
-			case topic.StatusPaused:
-				statusBadge = lipgloss.NewStyle().Foreground(theme.AmberPending).Bold(true).Render("⏸ PAUSED")
-			case topic.StatusArchived:
-				statusBadge = lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("◌ ARCHIVED")
-			default:
-				statusBadge = string(item.Topic.Status)
-			}
-		} else {
-			switch item.Topic.Status {
-			case topic.StatusActive:
+		if item.LiveSessions > 0 {
+			if width >= 32 {
+				liveText := "● LIVE"
+				if item.LiveSessions > 1 {
+					liveText = fmt.Sprintf("● %d LIVE", item.LiveSessions)
+				}
+				statusBadge = lipgloss.NewStyle().Foreground(theme.MintActive).Bold(true).Render(liveText)
+			} else {
 				statusBadge = lipgloss.NewStyle().Foreground(theme.MintActive).Bold(true).Render("●")
-			case topic.StatusPaused:
-				statusBadge = lipgloss.NewStyle().Foreground(theme.AmberPending).Bold(true).Render("⏸")
-			case topic.StatusArchived:
-				statusBadge = lipgloss.NewStyle().Foreground(theme.SlateMuted).Render("◌")
-			default:
-				statusBadge = "●"
 			}
 		}
 
 		chks := len(item.Topic.Checkpoints)
-		right := fmt.Sprintf("⚡ %d  %s", chks, statusBadge)
+		var right string
+		if statusBadge != "" {
+			right = fmt.Sprintf("⚡ %d  %s", chks, statusBadge)
+		} else {
+			right = lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(fmt.Sprintf("⚡ %d", chks))
+		}
 		rightW := lipgloss.Width(right)
 
 		prefix := indent + arrow + glyph
@@ -218,42 +389,84 @@ func RenderTreeItem(item TreeItem, isSelected bool, width int) string {
 
 		row := left + strings.Repeat(" ", space) + right
 		if isSelected {
-			return theme.SelectedRowStyle.Render(" " + row + " ")
+			return theme.SelectedRowStyle.Render("❯" + row + " ")
+		}
+		if item.InArchived && item.LiveSessions == 0 {
+			return lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(" " + row + " ")
 		}
 		return theme.UnselectedRowStyle.Render(" " + row + " ")
 
-	case ItemTypeActionLaunch:
-		label := indent + "  " + item.FileName
-		style := lipgloss.NewStyle().Foreground(theme.ElectricCyan)
-		if isSelected {
-			return theme.SelectedRowStyle.Render(" " + label + " ")
+	case ItemTypeArchivedGroup:
+		arrow := "▶ "
+		if item.Expanded {
+			arrow = "▼ "
 		}
-		return style.Render(" " + label + " ")
+		left := indent + arrow + item.FileName
+		var right string
+		if item.LiveSessions > 0 {
+			liveText := "● LIVE"
+			if item.LiveSessions > 1 {
+				liveText = fmt.Sprintf("● %d LIVE", item.LiveSessions)
+			}
+			if width < 32 {
+				liveText = "●"
+			}
+			right = lipgloss.NewStyle().Foreground(theme.MintActive).Bold(true).Render(liveText)
+		}
+		row := left
+		if right != "" {
+			space := width - lipgloss.Width(left) - lipgloss.Width(right) - 2
+			if space < 1 {
+				space = 1
+			}
+			row = left + strings.Repeat(" ", space) + right
+		} else if isSelected {
+			if pad := width - 2 - lipgloss.Width(left); pad > 0 {
+				row = left + strings.Repeat(" ", pad)
+			}
+		}
+		if isSelected {
+			return theme.SelectedRowStyle.Render("❯" + row + " ")
+		}
+		return lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(" " + row + " ")
 
-	case ItemTypeActionNewSubtopic, ItemTypeActionNewRoot:
-		label := indent + "  " + item.FileName
-		style := lipgloss.NewStyle().Foreground(theme.SlateMuted)
-		if isSelected {
-			return theme.SelectedRowStyle.Render(" " + label + " ")
-		}
-		return style.Render(" " + label + " ")
+	case ItemTypeActionLaunch:
+		return renderLeafTreeItem(indent, item.FileName, theme.UnselectedRowStyle, isSelected, width)
+
+	case ItemTypeActionNewSubtopic, ItemTypeActionNewRoot, ItemTypeActionArchive:
+		return renderLeafTreeItem(indent, item.FileName, lipgloss.NewStyle().Foreground(theme.SlateMuted), isSelected, width)
 
 	case ItemTypeSession:
-		label := indent + "  " + item.FileName
-		style := lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Dark: "#A5B4FC", Light: "#4338CA"})
-		if isSelected {
-			return theme.SelectedRowStyle.Render(" " + label + " ")
-		}
-		return style.Render(" " + label + " ")
+		sessionStyle := lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Dark: "#94A3B8", Light: "#475569"})
+		return renderLeafTreeItem(indent, item.FileName, sessionStyle, isSelected, width)
 
 	case ItemTypeFile:
-		label := indent + "  " + item.FileName
-		style := lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Dark: "#94A3B8", Light: "#475569"})
-		if isSelected {
-			return theme.SelectedRowStyle.Render(" " + label + " ")
-		}
-		return style.Render(" " + label + " ")
+		fileStyle := lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Dark: "#94A3B8", Light: "#475569"})
+		return renderLeafTreeItem(indent, item.FileName, fileStyle, isSelected, width)
 	}
 
 	return ""
+}
+
+func renderLeafTreeItem(indent, text string, style lipgloss.Style, isSelected bool, width int) string {
+	label := indent + "  " + text
+	maxLabelW := width - 2
+	if maxLabelW < 4 {
+		maxLabelW = 4
+	}
+	if lipgloss.Width(label) > maxLabelW {
+		runes := []rune(label)
+		for len(runes) > 1 && lipgloss.Width(string(runes)+"..") > maxLabelW {
+			runes = runes[:len(runes)-1]
+		}
+		label = string(runes) + ".."
+	}
+	if isSelected {
+		pad := maxLabelW - lipgloss.Width(label)
+		if pad < 0 {
+			pad = 0
+		}
+		return theme.SelectedRowStyle.Render("❯" + label + strings.Repeat(" ", pad) + " ")
+	}
+	return style.Render(" " + label + " ")
 }

@@ -77,6 +77,14 @@ func TestTopicCreateSingleString(t *testing.T) {
 	if top.Title != "OAuth 2.0 PKCE Flow" {
 		t.Errorf("expected Title 'OAuth 2.0 PKCE Flow', got '%s'", top.Title)
 	}
+
+	// Attempting to create a duplicate sibling with identical title or ID should fail
+	if _, dupErr := topic.CreateTopic(tempDir, "oauth-duplicate-slug", "OAuth 2.0 PKCE Flow", nil, ""); dupErr == nil {
+		t.Errorf("expected error when creating duplicate topic with identical title")
+	}
+	if _, dupErr := topic.CreateTopic(tempDir, "OAuth 2.0 PKCE Flow", "Different Title", nil, ""); dupErr == nil {
+		t.Errorf("expected error when creating duplicate topic with identical slug ID")
+	}
 }
 
 func TestSlugify(t *testing.T) {

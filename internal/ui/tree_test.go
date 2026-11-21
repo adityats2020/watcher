@@ -173,12 +173,13 @@ func TestRenderTreeItem(t *testing.T) {
 		},
 	}
 
-	// 1. Topic Item
+	// 1. Idle Open Topic Item -> must NOT show confusing "ACTIVE" or "LIVE" badge
 	topicItem := ui.TreeItem{
-		Type:     ui.ItemTypeTopic,
-		Topic:    top,
-		IsSub:    false,
-		Expanded: false,
+		Type:         ui.ItemTypeTopic,
+		Topic:        top,
+		IsSub:        false,
+		Expanded:     false,
+		LiveSessions: 0,
 	}
 	rendered := ui.RenderTreeItem(topicItem, false, 80)
 	if !strings.Contains(rendered, "Authentication System") {
@@ -187,8 +188,41 @@ func TestRenderTreeItem(t *testing.T) {
 	if !strings.Contains(rendered, "⚡ 2") {
 		t.Errorf("rendered tree item missing checkpoint count '⚡ 2'")
 	}
-	if !strings.Contains(rendered, "ACTIVE") {
-		t.Errorf("rendered tree item missing ACTIVE status badge")
+	if strings.Contains(rendered, "ACTIVE") || strings.Contains(rendered, "LIVE") {
+		t.Errorf("expected idle topic not to display ACTIVE or LIVE badge, got %q", rendered)
+	}
+
+	// 1b. Topic with 1 Live Session -> renders "● LIVE"
+	liveOne := ui.TreeItem{
+		Type:         ui.ItemTypeTopic,
+		Topic:        top,
+		LiveSessions: 1,
+	}
+	if r := ui.RenderTreeItem(liveOne, false, 80); !strings.Contains(r, "● LIVE") {
+		t.Errorf("expected '● LIVE' badge when LiveSessions=1, got %q", r)
+	}
+
+	// 1c. Topic with 2 Live Sessions -> renders "● 2 LIVE"
+	liveTwo := ui.TreeItem{
+		Type:         ui.ItemTypeTopic,
+		Topic:        top,
+		LiveSessions: 2,
+	}
+	if r := ui.RenderTreeItem(liveTwo, false, 80); !strings.Contains(r, "● 2 LIVE") {
+		t.Errorf("expected '● 2 LIVE' badge when LiveSessions=2, got %q", r)
+	}
+
+	// 1d. Archived/Paused/Completed Topics -> NO non-live status badge rendered!
+	for _, st := range []topic.Status{topic.StatusArchived, topic.StatusPaused, topic.StatusCompleted} {
+		tCopy := *top
+		tCopy.Status = st
+		item := ui.TreeItem{
+			Type:  ui.ItemTypeTopic,
+			Topic: &tCopy,
+		}
+		if r := ui.RenderTreeItem(item, false, 80); strings.Contains(r, "ARCHIVED") || strings.Contains(r, "PAUSED") || strings.Contains(r, "DONE") || strings.Contains(r, "ACTIVE") || strings.Contains(r, "LIVE") {
+			t.Errorf("expected no status badge for status %q when not live, got %q", st, r)
+		}
 	}
 
 	// 2. Action Launch Item
@@ -245,3 +279,68 @@ func TestRenderTreeItem(t *testing.T) {
 		t.Errorf("rendered selected item should not be empty")
 	}
 }
+
+func TestArchivedTopicsGroupedUnderArchivedNode(t *testing.T) {
+	tempDir, err := os.MkdirTemp("", "watcher-archived-tree-*")
+	if err != nil {
+		t.Fatalf("creating temp dir: %v", err)
+	}
+	defer os.RemoveAll(tempDir)
+
+	now := time.Now().UTC()
+	openTop := &topic.Topic{
+		Frontmatter: topic.Frontmatter{
+			ID:        "open-topic",
+			Title:     "Open Topic",
+			Status:    topic.StatusActive,
+			CreatedAt: now,
+			UpdatedAt: now,
+		},
+		FilePath: filepath.Join(tempDir, ".watcher", "topics", "open-topic", "topic.md"),
+	}
+	oldTop := &topic.Topic{
+		Frontmatter: topic.Frontmatter{
+			ID:        "old-topic",
+			Title:     "Old Archived Topic",
+			Status:    topic.StatusArchived,
+			CreatedAt: now,
+			UpdatedAt: now,
+		},
+		FilePath: filepath.Join(tempDir, ".watcher", "topics", "old-topic", "topic.md"),
+	}
+
+	topics := []*topic.Topic{openTop, oldTop}
+	expandedMap := make(map[string]bool)
+
+	// 1. Collapsed Archived group: old-topic hidden at top level, Archived (1) sits above Create New Topic
+	collapsed := ui.BuildUnifiedTree(tempDir, topics, expandedMap)
+	if len(collapsed) != 3 {
+		t.Fatalf("expected 3 items (open-topic, Archived, Create New Topic), got %d", len(collapsed))
+	}
+	if collapsed[0].Type != ui.ItemTypeTopic || collapsed[0].Topic.ID != "open-topic" {
+		t.Errorf("expected item 0 to be open-topic")
+	}
+	if collapsed[1].Type != ui.ItemTypeArchivedGroup || !strings.Contains(collapsed[1].FileName, "Archived (1)") {
+		t.Errorf("expected item 1 to be Archived (1) group, got %+v", collapsed[1])
+	}
+	if collapsed[2].Type != ui.ItemTypeActionNewRoot {
+		t.Errorf("expected item 2 to be ActionNewRoot")
+	}
+
+	// 2. Expanded Archived group: old-topic revealed at Depth 1 with InArchived=true
+	expandedMap[ui.ArchivedGroupKey] = true
+	expanded := ui.BuildUnifiedTree(tempDir, topics, expandedMap)
+	var foundOld bool
+	for _, itm := range expanded {
+		if itm.Type == ui.ItemTypeTopic && itm.Topic != nil && itm.Topic.ID == "old-topic" {
+			foundOld = true
+			if itm.Depth != 1 || !itm.InArchived {
+				t.Errorf("expected old-topic at Depth=1 InArchived=true, got Depth=%d InArchived=%v", itm.Depth, itm.InArchived)
+			}
+		}
+	}
+	if !foundOld {
+		t.Errorf("expected old-topic to appear inside expanded Archived group")
+	}
+}
+

@@ -18,11 +18,13 @@ go.work.sum
 
 # Watcher local/ephemeral state (CRITICAL: preserve .watcher/topics/ for git tracking)
 .watcher/active
+.watcher/active.target
 .watcher/history/
 .watcher/cache/
 .watcher/locks/
 .watcher/*.lock
 .watcher/local.json
+.watcher/mux_groups.json
 .watcher/theme
 .watcher/orphans.jsonl
 

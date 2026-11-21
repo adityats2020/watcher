@@ -7,11 +7,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/watcher-org/watcher/internal/checkpoint"
+	"github.com/watcher-org/watcher/internal/mux"
 	"github.com/watcher-org/watcher/internal/session"
 	"github.com/watcher-org/watcher/internal/steering"
 	"github.com/watcher-org/watcher/internal/topic"
@@ -256,6 +259,10 @@ func cmdCheckpoint() {
 		os.Exit(1)
 	}
 
+	if os.Getenv("WATCHER_TOPIC_PATH") == "" {
+		_ = steering.SetActiveTopic(root, t)
+	}
+
 	// Sync latest session turns and recent messages from transcript
 	_ = session.SyncLatestSessionFromTranscript(root, t.ID, *agent, "")
 
@@ -273,10 +280,17 @@ func cmdStatus() {
 		return
 	}
 
-	fmt.Printf("Active Topic: %s (%s)\n", t.ID, t.DisplayTitle())
-	fmt.Printf("Status:       %s\n", t.Status)
-	fmt.Printf("Checkpoints:  %d\n", len(t.Checkpoints))
-	fmt.Printf("File:         %s\n", t.FilePath)
+	stateLabel := string(t.Status)
+	if t.Status == topic.StatusActive {
+		stateLabel = "open"
+	}
+	liveCount := session.LiveSessionCounts(root)[t.ID]
+
+	fmt.Printf("Selected Topic: %s (%s)\n", t.ID, t.DisplayTitle())
+	fmt.Printf("Topic State:    %s\n", stateLabel)
+	fmt.Printf("Live Sessions:  %d running\n", liveCount)
+	fmt.Printf("Checkpoints:    %d\n", len(t.Checkpoints))
+	fmt.Printf("File:           %s\n", t.FilePath)
 }
 
 type statuslineTelemetry struct {
@@ -410,19 +424,65 @@ func cmdInstall() {
 
 func cmdLaunch() {
 	agent := "claude"
+	spawnTab := false
+	topicOverride := ""
 	var extraArgs []string
-	if len(os.Args) > 2 && !strings.HasPrefix(os.Args[2], "-") {
-		agent = os.Args[2]
-		if len(os.Args) > 3 {
-			extraArgs = os.Args[3:]
+
+	args := os.Args[2:]
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--tab" || arg == "--grouped-tab" || arg == "-g":
+			spawnTab = true
+		case arg == "--topic" && i+1 < len(args):
+			topicOverride = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "--topic="):
+			topicOverride = strings.TrimPrefix(arg, "--topic=")
+		case i == 0 && !strings.HasPrefix(arg, "-"):
+			agent = arg
+		default:
+			extraArgs = append(extraArgs, arg)
 		}
 	}
 
 	root := getRoot()
-	t, err := steering.GetActiveTopic(root)
-	if err != nil || t == nil {
-		fmt.Println("Error: No active topic selected. Run 'watcher switch <topic>' or create one first.")
-		os.Exit(1)
+	var t *topic.Topic
+	if topicOverride != "" {
+		topics, _ := topic.ListTopics(root)
+		for _, top := range topics {
+			if top.ID == topicOverride {
+				t = top
+				break
+			}
+			for _, sub := range top.Subtopics {
+				if sub.ID == topicOverride {
+					t = sub
+					break
+				}
+			}
+		}
+		if t == nil {
+			fmt.Printf("Error: Topic '%s' not found.\n", topicOverride)
+			os.Exit(1)
+		}
+	} else {
+		var err error
+		t, err = steering.GetActiveTopic(root)
+		if err != nil || t == nil {
+			fmt.Println("Error: No active topic selected. Run 'watcher switch <topic>' or create one first.")
+			os.Exit(1)
+		}
+	}
+
+	if spawnTab {
+		kind, err := mux.SpawnGroupedTab(root, t, agent, nil, extraArgs...)
+		if err != nil {
+			fmt.Printf("Error spawning grouped tab: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Spawned '%s' inside %s sidebar group '%s' (topic: %s)\n", agent, kind, t.GroupID(), t.ID)
+		return
 	}
 
 	launchAgentInTerminal(root, t, agent, "cli-launch", extraArgs...)
@@ -455,6 +515,17 @@ func cmdResume() {
 }
 
 func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger string, args ...string) {
+	inGroupedTab := false
+	var cleanArgs []string
+	for _, a := range args {
+		if a == "--in-grouped-tab" {
+			inGroupedTab = true
+			continue
+		}
+		cleanArgs = append(cleanArgs, a)
+	}
+	args = cleanArgs
+
 	execPath, err := exec.LookPath(agent)
 	if err != nil {
 		fmt.Printf("Error: Command '%s' is not installed or not in PATH.\n", agent)
@@ -469,6 +540,18 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 			fmt.Println("To install GitHub Copilot CLI, run: npm install -g @github/copilot")
 		}
 		os.Exit(1)
+	}
+
+	// If running in wmux or cmux and this session was initiated from another window/workspace
+	// (or no sidebar workspace named after the topic group exists yet), automatically open the
+	// session inside the topic's sidebar group so all sessions for a topic/subtopic stay grouped!
+	if mux.ShouldRedirectToTopicGroup(root, t, nil, inGroupedTab) {
+		if kind, spawnErr := mux.SpawnGroupedTab(root, t, agent, nil, args...); spawnErr == nil {
+			theme.LoadThemePreference(root)
+			logoBadge := theme.RenderInlineLogo()
+			fmt.Printf("\n%s: Opened '%s' inside %s sidebar group '%s' (topic: %s)\n", logoBadge, agent, kind, t.GroupID(), t.ID)
+			return
+		}
 	}
 
 	// Ensure global rules and CLI statusLine integrations (agy / claude) are active
@@ -493,8 +576,11 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	theme.LoadThemePreference(root)
 	logoBadge := theme.RenderInlineLogo()
 
-	// Set terminal window/tab title via OSC 0 escape sequence
-	fmt.Printf("\x1b]0;◥>_◤ WATCHER: %s (%s) — %s\x07", t.ID, t.DisplayTitle(), agent)
+	// Group current tab under topic's sidebar group in cmux / wmux / tmux (subtopics group under parent topic)
+	muxEntry, _ := mux.SyncCurrentTabToTopicGroup(root, t, agent, nil)
+
+	// Set compact terminal window/tab title via OSC 0 escape sequence (no logo to save sidebar space in wmux/cmux)
+	fmt.Printf("\x1b]0;%s\x07", t.SidebarTabTitle(agent))
 	defer fmt.Print("\x1b]0;\x07")
 
 	cmdDisplay := agent
@@ -506,10 +592,15 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	} else {
 		fmt.Printf("\n%s: Handing over terminal to %s...\n", logoBadge, cmdDisplay)
 	}
-	fmt.Printf("  Active Topic: %s (%s)\n", t.ID, t.DisplayTitle())
-	fmt.Printf("  Topic File:   %s\n", t.FilePath)
-	fmt.Printf("  Steering:     AGENTS.md -> .watcher/active/topic.md\n")
-	fmt.Printf("  Status Line:  Enabled (📌 %s │ ⚡ %d checkpoints)\n", t.ID, len(t.Checkpoints))
+	fmt.Printf("  Active Topic:  %s (%s)\n", t.ID, t.DisplayTitle())
+	fmt.Printf("  Sidebar Group: %s", t.GroupID())
+	if muxEntry != nil && muxEntry.MuxKind != mux.KindNone {
+		fmt.Printf(" (%s sidebar • %d grouped session(s))", muxEntry.MuxKind, len(muxEntry.WorkspaceIDs))
+	}
+	fmt.Println()
+	fmt.Printf("  Topic File:    %s\n", t.FilePath)
+	fmt.Printf("  Steering:      AGENTS.md -> .watcher/active/topic.md\n")
+	fmt.Printf("  Status Line:   Enabled (📌 %s │ ⚡ %d checkpoints)\n", t.ID, len(t.Checkpoints))
 	fmt.Println(strings.Repeat("─", 64))
 
 	cmd := exec.Command(execPath, args...)
@@ -522,7 +613,24 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 		fmt.Sprintf("WATCHER_TOPIC_PATH=%s", t.FilePath),
 	)
 
+	stopLive := session.StartLiveSession(root, t.ID, agent)
+	defer stopLive()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	sigDone := make(chan struct{})
+	go func() {
+		select {
+		case <-sigCh:
+			stopLive()
+		case <-sigDone:
+		}
+	}()
+
 	runErr := cmd.Run()
+	signal.Stop(sigCh)
+	close(sigDone)
+	stopLive()
 
 	// Sync real conversation turns & messages from agent transcript after session exits
 	_ = session.SyncLatestSessionFromTranscript(root, t.ID, agent, "")

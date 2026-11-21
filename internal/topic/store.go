@@ -170,6 +170,22 @@ func CreateTopic(rootDir, nameOrSlug, title string, tags []string, parentID stri
 		title = nameOrSlug
 	}
 
+	// Prevent creating duplicate sibling topics with the same ID or Title under the same parent
+	existingTopics, _ := ListTopics(rootDir)
+	for _, rootTop := range existingTopics {
+		if parentID == "" {
+			if strings.EqualFold(rootTop.ID, slug) || strings.EqualFold(strings.TrimSpace(rootTop.Title), strings.TrimSpace(title)) {
+				return nil, fmt.Errorf("topic '%s' already exists (id: %s)", title, rootTop.ID)
+			}
+		} else if strings.EqualFold(rootTop.ID, parentID) {
+			for _, sub := range rootTop.Subtopics {
+				if strings.EqualFold(sub.ID, slug) || strings.EqualFold(strings.TrimSpace(sub.Title), strings.TrimSpace(title)) {
+					return nil, fmt.Errorf("topic '%s' already exists (id: %s)", title, sub.ID)
+				}
+			}
+		}
+	}
+
 	now := time.Now().UTC()
 	fm := Frontmatter{
 		ID:           slug,

@@ -89,11 +89,17 @@ func (m LauncherModal) Render(termWidth, termHeight int) string {
 	sb.WriteString(theme.TitleStyle.Render("🚀 LAUNCH AI AGENT SESSION") + "\n\n")
 
 	targetTitle := "None"
+	groupLabel := "None"
 	if m.ActiveTopic != nil {
 		targetTitle = m.ActiveTopic.DisplayTitle()
+		groupLabel = m.ActiveTopic.GroupID()
+		if m.ActiveTopic.ParentTopic != "" {
+			groupLabel = fmt.Sprintf("%s (subtopic '%s' grouped under parent)", m.ActiveTopic.GroupID(), m.ActiveTopic.ID)
+		}
 	}
-	sb.WriteString(fmt.Sprintf("Target Topic: %s\n", lipgloss.NewStyle().Bold(true).Foreground(theme.ElectricCyan).Render(targetTitle)))
-	sb.WriteString("Steering:     AGENTS.md -> .watcher/active/topic.md\n")
+	sb.WriteString(fmt.Sprintf("Target Topic:  %s\n", lipgloss.NewStyle().Bold(true).Foreground(theme.ElectricCyan).Render(targetTitle)))
+	sb.WriteString(fmt.Sprintf("Sidebar Group: %s\n", lipgloss.NewStyle().Foreground(theme.MintActive).Render("📁 "+groupLabel)))
+	sb.WriteString("Steering:      AGENTS.md -> .watcher/active/topic.md\n")
 	sb.WriteString(strings.Repeat("─", modalWidth-4) + "\n\n")
 
 	if m.ErrorMsg != "" {
@@ -126,7 +132,7 @@ func (m LauncherModal) Render(termWidth, termHeight int) string {
 	}
 
 	sb.WriteString(strings.Repeat("─", modalWidth-4) + "\n")
-	sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(fmt.Sprintf("[Enter/1-%d] Launch Session in Terminal   [Esc] Cancel", len(m.Agents))))
+	sb.WriteString(lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(fmt.Sprintf("[Enter/1-%d] Launch in Terminal   [g] New Grouped Sidebar Tab (cmux/wmux/herdr)   [Esc] Cancel", len(m.Agents))))
 
 	modalStyle := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).

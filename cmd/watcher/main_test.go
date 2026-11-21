@@ -25,9 +25,14 @@ func TestEndToEndWorkflowAndZeroDiff(t *testing.T) {
 	if err := gitInitCmd.Run(); err != nil {
 		t.Fatalf("git init failed: %v", err)
 	}
+	for _, kv := range [][2]string{{"user.email", "ci@watcher.dev"}, {"user.name", "Watcher CI"}} {
+		cfgCmd := exec.Command("git", "config", kv[0], kv[1])
+		cfgCmd.Dir = tempDir
+		_ = cfgCmd.Run()
+	}
 
 	// Create a standard .gitignore ignoring ephemeral watcher state
-	gitignoreContent := ".watcher/active\n.watcher/history/\n.watcher/*.lock\n"
+	gitignoreContent := ".watcher/active\n.watcher/active.target\n.watcher/history/\n.watcher/*.lock\n"
 	_ = os.WriteFile(filepath.Join(tempDir, ".gitignore"), []byte(gitignoreContent), 0644)
 
 	// 2. Initialize Watcher workspace

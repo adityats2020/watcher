@@ -30,7 +30,7 @@ var Themes = []Palette{
 		Name:           "Industrial Carbon",
 		CanvasBg:       lipgloss.AdaptiveColor{Dark: "#161615", Light: "#F7F5F0"},
 		SurfaceBg:      lipgloss.AdaptiveColor{Dark: "#1E1E1C", Light: "#FFFFFF"},
-		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#2A2A27", Light: "#E6E4DD"},
+		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#32363F", Light: "#DCE3EC"},
 		PrimaryFrame:   lipgloss.AdaptiveColor{Dark: "#F4F0EA", Light: "#1E1E1C"}, // Warm Bone Titanium
 		AccentEyes:     lipgloss.AdaptiveColor{Dark: "#FF5500", Light: "#D9460F"}, // Signal Vermilion
 		MintActive:     lipgloss.AdaptiveColor{Dark: "#74B49B", Light: "#0D9488"},
@@ -43,7 +43,7 @@ var Themes = []Palette{
 		Name:           "Amber Phosphor",
 		CanvasBg:       lipgloss.AdaptiveColor{Dark: "#141210", Light: "#FAF8F5"},
 		SurfaceBg:      lipgloss.AdaptiveColor{Dark: "#1C1916", Light: "#FFFFFF"},
-		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#2B2520", Light: "#EFECE6"},
+		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#383028", Light: "#E8E2D5"},
 		PrimaryFrame:   lipgloss.AdaptiveColor{Dark: "#E09F3E", Light: "#B45309"}, // Burnt Ochre / Copper Gold
 		AccentEyes:     lipgloss.AdaptiveColor{Dark: "#F7F4EB", Light: "#1C1916"}, // Raw Ivory
 		MintActive:     lipgloss.AdaptiveColor{Dark: "#84A98C", Light: "#059669"},
@@ -56,7 +56,7 @@ var Themes = []Palette{
 		Name:           "Mineral Sage",
 		CanvasBg:       lipgloss.AdaptiveColor{Dark: "#121715", Light: "#F4F7F5"},
 		SurfaceBg:      lipgloss.AdaptiveColor{Dark: "#18201D", Light: "#FFFFFF"},
-		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#23302B", Light: "#E2ECE7"},
+		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#2A3D36", Light: "#D5E6DD"},
 		PrimaryFrame:   lipgloss.AdaptiveColor{Dark: "#68B088", Light: "#1F6F50"}, // Oxide Mineral Jade
 		AccentEyes:     lipgloss.AdaptiveColor{Dark: "#D4E157", Light: "#4D7C0F"}, // Acid Chartreuse
 		MintActive:     lipgloss.AdaptiveColor{Dark: "#34D399", Light: "#059669"},
@@ -69,7 +69,7 @@ var Themes = []Palette{
 		Name:           "Hyperion Night",
 		CanvasBg:       lipgloss.AdaptiveColor{Dark: "#0B0E14", Light: "#F8FAFC"},
 		SurfaceBg:      lipgloss.AdaptiveColor{Dark: "#151921", Light: "#FFFFFF"},
-		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#1E232F", Light: "#E2E8F0"},
+		ActiveRow:      lipgloss.AdaptiveColor{Dark: "#253047", Light: "#DBEAFE"},
 		PrimaryFrame:   lipgloss.AdaptiveColor{Dark: "#8B5CF6", Light: "#6D28D9"}, // Electric Violet
 		AccentEyes:     lipgloss.AdaptiveColor{Dark: "#06B6D4", Light: "#0284C7"}, // Neon Cyan
 		MintActive:     lipgloss.AdaptiveColor{Dark: "#10B981", Light: "#059669"},

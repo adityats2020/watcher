@@ -58,3 +58,28 @@ func (t *Topic) DisplayTitle() string {
 	}
 	return t.ID
 }
+
+// GroupID returns the canonical sidebar group ID for this topic.
+// Root topics use their own ID; subtopics are grouped under their ParentTopic ID.
+func (t *Topic) GroupID() string {
+	if t.ParentTopic != "" {
+		return t.ParentTopic
+	}
+	return t.ID
+}
+
+// SidebarTabTitle formats a compact workspace/surface tab title inside a topic group (no logo or redundant group name).
+func (t *Topic) SidebarTabTitle(agent string) string {
+	if t.ParentTopic != "" {
+		return "↳ " + t.ID + " • " + agent
+	}
+	return t.ID + " • " + agent
+}
+
+// SidebarGroupedTitle formats a self-contained grouped tab title for flat tab bars (e.g. tmux).
+func (t *Topic) SidebarGroupedTitle(agent string) string {
+	if t.ParentTopic != "" {
+		return "[" + t.ParentTopic + "] ↳ " + t.ID + " • " + agent
+	}
+	return t.ID + " • " + agent
+}

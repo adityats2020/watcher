@@ -66,8 +66,11 @@ func StartLiveSession(rootDir, topicID, agent string) func() {
 	done := make(chan struct{})
 	var mu sync.Mutex
 	var once sync.Once
+	var wg sync.WaitGroup
 
+	wg.Add(1)
 	go func() {
+		defer wg.Done()
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -86,6 +89,7 @@ func StartLiveSession(rootDir, topicID, agent string) func() {
 	return func() {
 		once.Do(func() {
 			close(done)
+			wg.Wait()
 			mu.Lock()
 			_ = os.Remove(lockPath)
 			_ = os.Remove(lockPath + ".tmp")

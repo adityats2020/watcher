@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -81,7 +82,10 @@ var Themes = []Palette{
 }
 
 // CurrentThemeIdx tracks the active palette index.
-var CurrentThemeIdx = 0
+var (
+	themeMu         sync.RWMutex
+	CurrentThemeIdx = 0
+)
 
 // Active Theme Colors (dynamically updated by ApplyTheme)
 var (
@@ -119,11 +123,16 @@ func init() {
 
 // CurrentTheme returns the active Palette.
 func CurrentTheme() Palette {
+	themeMu.RLock()
+	defer themeMu.RUnlock()
 	return Themes[CurrentThemeIdx]
 }
 
 // ApplyTheme sets all package-level colors and Lipgloss styles to the specified theme index.
 func ApplyTheme(idx int) Palette {
+	themeMu.Lock()
+	defer themeMu.Unlock()
+
 	if idx < 0 || idx >= len(Themes) {
 		idx = 0
 	}
@@ -203,7 +212,9 @@ func ApplyTheme(idx int) Palette {
 
 // NextTheme cycles to the next theme palette and returns it.
 func NextTheme() Palette {
+	themeMu.RLock()
 	next := (CurrentThemeIdx + 1) % len(Themes)
+	themeMu.RUnlock()
 	return ApplyTheme(next)
 }
 

@@ -3,7 +3,9 @@ set -euo pipefail
 trap 'echo "===> ERROR: Smoke test failed at line $LINENO while executing command: $BASH_COMMAND"' ERR
 
 BIN="${1:-$(pwd)/bin/watcher}"
-if [[ "$BIN" != /* ]]; then
+if command -v cygpath >/dev/null 2>&1; then
+  BIN="$(cygpath -u "$BIN")"
+elif [[ "$BIN" != /* ]]; then
   BIN="$(pwd)/$BIN"
 fi
 if [ ! -x "$BIN" ]; then

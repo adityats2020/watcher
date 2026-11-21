@@ -222,7 +222,7 @@ func (r *SessionRecord) NativeConversationID() string {
 	}
 
 	if r.TranscriptPath != "" {
-		slashPath := filepath.ToSlash(r.TranscriptPath)
+		slashPath := strings.ReplaceAll(r.TranscriptPath, "\\", "/")
 		parts := strings.Split(slashPath, "/")
 		for i, p := range parts {
 			if p == "brain" && i+1 < len(parts) && isUUIDLike(parts[i+1]) {

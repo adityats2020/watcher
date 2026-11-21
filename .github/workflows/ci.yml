@@ -64,11 +64,15 @@ jobs:
       - name: Launch interactive macOS web terminal (tmate)
         if: ${{ matrix.os == 'macos-latest' && inputs.interactive_macos }}
         uses: mxschmitt/action-tmate@v3
+        with:
+          limit-access-to-actor: false
         timeout-minutes: 30
 
       - name: Interactive SSH session on failure (Optional)
         if: ${{ failure() && inputs.debug_ssh }}
         uses: mxschmitt/action-tmate@v3
+        with:
+          limit-access-to-actor: false
         timeout-minutes: 15
 
   cross-compile:

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'echo "===> ERROR: Smoke test failed at line $LINENO while executing command: $BASH_COMMAND"' ERR
 
 BIN="${1:-$(pwd)/bin/watcher}"
 if [[ "$BIN" != /* ]]; then

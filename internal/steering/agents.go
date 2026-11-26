@@ -60,6 +60,26 @@ See [AGENTS.md](../../AGENTS.md) and ` + "`.watcher/active/topic.md`" + ` for ac
 - Record milestones with ` + "`watcher checkpoint -m \"<summary>\" --completed \"<task>\" --agent \"antigravity-agy\"`" + `.
 `
 
+const GeminiPointerContent = `# GEMINI.md
+
+See [AGENTS.md](AGENTS.md) for the Watcher Topic Protocol and workspace rules.
+
+## Quick Reference for Gemini CLI
+1. **Read Active Topic First**: Check ` + "`$WATCHER_TOPIC_PATH`" + ` or read ` + "`.watcher/active/topic.md`" + ` at the start of every session.
+2. **Checkpoint Milestones**: Run ` + "`watcher checkpoint -m \"<summary>\" --completed \"<task>\" --agent \"gemini\"`" + ` when completing tasks.
+3. **Create Subtopics for Tangents**: Run ` + "`watcher topic new \"<Subtopic Name>\" --parent <active-topic-id>`" + ` when branching into a sub-problem.
+`
+
+const CopilotPointerContent = `# Copilot Instructions
+
+See [AGENTS.md](../AGENTS.md) for the Watcher Topic Protocol and workspace rules.
+
+## Quick Reference for GitHub Copilot CLI
+1. **Read Active Topic First**: Check ` + "`$WATCHER_TOPIC_PATH`" + ` or read ` + "`.watcher/active/topic.md`" + ` at the start of every session.
+2. **Checkpoint Milestones**: Run ` + "`watcher checkpoint -m \"<summary>\" --completed \"<task>\" --agent \"copilot\"`" + ` when completing tasks.
+3. **Create Subtopics for Tangents**: Run ` + "`watcher topic new \"<Subtopic Name>\" --parent <active-topic-id>`" + ` when branching into a sub-problem.
+`
+
 const WatcherInternalGitignore = `# Ephemeral local Watcher state (auto-generated; keep topics/ tracked in Git)
 /active
 /active.target
@@ -97,6 +117,18 @@ func EnsureStaticSteeringFiles(rootDir string) error {
 		claudeFile := filepath.Join(rootDir, "CLAUDE.md")
 		if _, err := os.Stat(claudeFile); os.IsNotExist(err) {
 			_ = os.WriteFile(claudeFile, []byte(ClaudePointerContent), 0644)
+		}
+
+		geminiRootFile := filepath.Join(rootDir, "GEMINI.md")
+		if _, err := os.Stat(geminiRootFile); os.IsNotExist(err) {
+			_ = os.WriteFile(geminiRootFile, []byte(GeminiPointerContent), 0644)
+		}
+
+		githubDir := filepath.Join(rootDir, ".github")
+		_ = os.MkdirAll(githubDir, 0755)
+		copilotFile := filepath.Join(githubDir, "copilot-instructions.md")
+		if _, err := os.Stat(copilotFile); os.IsNotExist(err) {
+			_ = os.WriteFile(copilotFile, []byte(CopilotPointerContent), 0644)
 		}
 	}
 

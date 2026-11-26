@@ -38,6 +38,17 @@ Today, running CLI agents across those threads forces you into a broken workflow
 | **Switching Between AI Tools** | ❌ Locked to a single vendor's local SQLite/JSONL cache | ✅ **Cross-Agent Continuity** across `claude`, `agy`, `gemini`, `codex`, and `copilot` |
 | **Git Repository Cleanliness** | ⚠️ Editing `AGENTS.md` / `CLAUDE.md` per task dirties `git status` | ✅ **100% Zero-Diff Steering** via gitignored `.watcher/active` pointer |
 
+### 🤖 Supported AI Tools & Capabilities Matrix
+All 5 CLIs receive full terminal handover, `$WATCHER_TOPIC_PATH` env injection, multiplexer grouping (`cmux`, `wmux`, `Herdr`, `tmux`), live `● LIVE` lock tracking, and 1-key session resumption (`Enter` / `r`):
+
+| AI Tool | Workspace Steering (`watcher init`) | Global Rules (`install --global`) | Session Resume (`Enter` / `r`) | Live `statusLine` & Transcript Preview |
+| :--- | :--- | :--- | :--- | :--- |
+| **Claude Code (`claude`)** | ✅ `CLAUDE.md`, `AGENTS.md` | ✅ `~/.claude/rules/watcher.md`, `SKILL.md` | ✅ `--resume <id>` / `--continue` | ✅ Full (`statusLine` + JSONL preview) |
+| **Antigravity (`agy`)** | ✅ `.gemini/rules/watcher.md`, `AGENTS.md` | ✅ `~/.gemini/antigravity/rules/watcher.md` | ✅ `--conversation <id>` / `--continue` | ✅ Full (`statusLine` + JSONL preview) |
+| **OpenAI Codex (`codex`)** | ✅ `AGENTS.md` | ✅ `~/.codex/AGENTS.md`, `instructions.md` | ✅ `resume <id>` / `resume --last` | — *(No CLI `statusLine` hook)* |
+| **Gemini CLI (`gemini`)** | ✅ `GEMINI.md`, `AGENTS.md` | ✅ `~/.gemini/GEMINI.md` | ✅ `--resume <id>` / `--resume` | — *(No CLI `statusLine` hook)* |
+| **GitHub Copilot (`copilot`)** | ✅ `.github/copilot-instructions.md`, `AGENTS.md` | — *(Uses repo instructions)* | ✅ `--resume <id>` / `--continue` | — *(No CLI `statusLine` hook)* |
+
 ---
 
 ## 🖥️ Inside the Cockpit
@@ -110,7 +121,7 @@ git clone https://github.com/adityats2020/watcher.git
 cd watcher
 go install ./cmd/watcher
 
-# Install global steering rules & statusline integration for Claude, Antigravity, and Codex
+# Install global steering rules & statusline integration for Claude, Antigravity, Codex, and Gemini
 watcher install --global
 ```
 

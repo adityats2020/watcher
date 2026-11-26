@@ -267,10 +267,16 @@ func BuildResumeCommandArgs(rec *SessionRecord) (string, []string) {
 		return "codex", []string{"resume", "--last"}
 
 	case strings.Contains(agentLower, "copilot"):
-		return "copilot", []string{}
+		if nativeID != "" {
+			return "copilot", []string{"--resume", nativeID}
+		}
+		return "copilot", []string{"--continue"}
 
 	case strings.Contains(agentLower, "gemini"):
-		return "gemini", []string{}
+		if nativeID != "" {
+			return "gemini", []string{"--resume", nativeID}
+		}
+		return "gemini", []string{"--resume"}
 
 	default:
 		if nativeID != "" {

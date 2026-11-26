@@ -144,7 +144,9 @@ func TestInstallGlobalRulesIsolatedHome(t *testing.T) {
 		filepath.Join(fakeHome, ".claude", "rules", "watcher.md"),
 		filepath.Join(fakeHome, ".claude", "skills", "watcher", "SKILL.md"),
 		filepath.Join(fakeHome, ".gemini", "antigravity", "rules", "watcher.md"),
+		filepath.Join(fakeHome, ".gemini", "GEMINI.md"),
 		filepath.Join(fakeHome, ".codex", "instructions.md"),
+		filepath.Join(fakeHome, ".codex", "AGENTS.md"),
 		filepath.Join(fakeHome, ".claude", "settings.json"),
 		filepath.Join(fakeHome, ".gemini", "antigravity-cli", "settings.json"),
 	}
@@ -243,7 +245,25 @@ func TestHomeRootSkipsRootSteeringFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(fakeHome, "CLAUDE.md")); !os.IsNotExist(err) {
 		t.Errorf("expected ~/CLAUDE.md NOT to be created in home root")
 	}
+	if _, err := os.Stat(filepath.Join(fakeHome, "GEMINI.md")); !os.IsNotExist(err) {
+		t.Errorf("expected ~/GEMINI.md NOT to be created in home root")
+	}
 	if _, err := os.Stat(filepath.Join(fakeHome, ".watcher", ".gitignore")); err != nil {
 		t.Errorf("expected ~/.watcher/.gitignore to be created: %v", err)
+	}
+
+	// Verify normal project workspace DOES receive all 5 tool steering files
+	projDir, err := os.MkdirTemp("", "watcher-proj-steering-*")
+	if err != nil {
+		t.Fatalf("creating projDir: %v", err)
+	}
+	defer os.RemoveAll(projDir)
+	if err := steering.EnsureStaticSteeringFiles(projDir); err != nil {
+		t.Fatalf("EnsureStaticSteeringFiles failed: %v", err)
+	}
+	for _, rel := range []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md", filepath.Join(".gemini", "rules", "watcher.md"), filepath.Join(".github", "copilot-instructions.md")} {
+		if _, err := os.Stat(filepath.Join(projDir, rel)); err != nil {
+			t.Errorf("expected project steering file %s to exist: %v", rel, err)
+		}
 	}
 }

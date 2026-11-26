@@ -93,3 +93,45 @@ func TestListSessionsNonExistent(t *testing.T) {
 		t.Errorf("expected 0 records, got %d", len(records))
 	}
 }
+
+func TestBuildResumeCommandArgsAcrossAllAgents(t *testing.T) {
+	uuid := "9903fa08-cd8d-45f9-80bd-d8e8683ca232"
+	cases := []struct {
+		agent    string
+		sessID   string
+		wantCmd  string
+		wantArgs []string
+	}{
+		{agent: "claude", sessID: uuid, wantCmd: "claude", wantArgs: []string{"--resume", uuid}},
+		{agent: "claude", sessID: "session-1", wantCmd: "claude", wantArgs: []string{"--continue"}},
+		{agent: "agy", sessID: uuid, wantCmd: "agy", wantArgs: []string{"--conversation", uuid}},
+		{agent: "agy", sessID: "session-1", wantCmd: "agy", wantArgs: []string{"--continue"}},
+		{agent: "codex", sessID: uuid, wantCmd: "codex", wantArgs: []string{"resume", uuid}},
+		{agent: "codex", sessID: "session-1", wantCmd: "codex", wantArgs: []string{"resume", "--last"}},
+		{agent: "gemini", sessID: uuid, wantCmd: "gemini", wantArgs: []string{"--resume", uuid}},
+		{agent: "gemini", sessID: "session-1", wantCmd: "gemini", wantArgs: []string{"--resume"}},
+		{agent: "copilot", sessID: uuid, wantCmd: "copilot", wantArgs: []string{"--resume", uuid}},
+		{agent: "copilot", sessID: "session-1", wantCmd: "copilot", wantArgs: []string{"--continue"}},
+	}
+
+	for _, tc := range cases {
+		cmd, args := session.BuildResumeCommandArgs(&session.SessionRecord{
+			SessionID: tc.sessID,
+			Agent:     tc.agent,
+		})
+		if cmd != tc.wantCmd {
+			t.Errorf("agent=%s sessID=%s: expected cmd %q, got %q", tc.agent, tc.sessID, tc.wantCmd, cmd)
+			continue
+		}
+		if len(args) != len(tc.wantArgs) {
+			t.Errorf("agent=%s sessID=%s: expected args %v, got %v", tc.agent, tc.sessID, tc.wantArgs, args)
+			continue
+		}
+		for i := range args {
+			if args[i] != tc.wantArgs[i] {
+				t.Errorf("agent=%s sessID=%s: expected args %v, got %v", tc.agent, tc.sessID, tc.wantArgs, args)
+				break
+			}
+		}
+	}
+}

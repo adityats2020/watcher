@@ -83,12 +83,24 @@ func InstallGlobalRules() ([]string, error) {
 		installedPaths = append(installedPaths, agyRuleFile)
 	}
 
-	// 3. Codex CLI (~/.codex/instructions.md) - upsert inside markers to preserve existing custom instructions
+	// 3. Codex CLI (~/.codex/instructions.md and ~/.codex/AGENTS.md) - upsert inside markers
 	codexDir := filepath.Join(home, ".codex")
 	_ = os.MkdirAll(codexDir, 0755)
 	codexFile := filepath.Join(codexDir, "instructions.md")
 	if err := upsertMarkedMarkdown(codexFile, GlobalWatcherRuleContent); err == nil {
 		installedPaths = append(installedPaths, codexFile)
+	}
+	codexAgentsFile := filepath.Join(codexDir, "AGENTS.md")
+	if err := upsertMarkedMarkdown(codexAgentsFile, GlobalWatcherRuleContent); err == nil {
+		installedPaths = append(installedPaths, codexAgentsFile)
+	}
+
+	// 4. Gemini CLI (~/.gemini/GEMINI.md) - upsert inside markers
+	geminiGlobalDir := filepath.Join(home, ".gemini")
+	_ = os.MkdirAll(geminiGlobalDir, 0755)
+	geminiGlobalFile := filepath.Join(geminiGlobalDir, "GEMINI.md")
+	if err := upsertMarkedMarkdown(geminiGlobalFile, GlobalWatcherRuleContent); err == nil {
+		installedPaths = append(installedPaths, geminiGlobalFile)
 	}
 
 	// 4. Configure StatusLine in Antigravity CLI (~/.gemini/antigravity-cli/settings.json)

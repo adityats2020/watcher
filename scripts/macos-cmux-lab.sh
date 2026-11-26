@@ -43,7 +43,7 @@ echo "==> Installing manaflow-ai/cmux via Homebrew..."
 export HOMEBREW_NO_AUTO_UPDATE=1
 export HOMEBREW_NO_INSTALL_CLEANUP=1
 brew tap manaflow-ai/cmux || true
-brew install --cask --no-quarantine cmux || true
+brew install --cask cmux || true
 if [ -d /Applications/cmux.app ]; then
   sudo xattr -dr com.apple.quarantine /Applications/cmux.app 2>/dev/null || true
 fi

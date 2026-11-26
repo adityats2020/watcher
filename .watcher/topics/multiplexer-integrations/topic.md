@@ -1,17 +1,17 @@
 ---
-id: "multiplexer-integrations"
-title: "Multiplexer Hooks (cmux, wmux, Herdr, tmux)"
-status: "active"
+id: multiplexer-integrations
+title: Multiplexer Hooks (cmux, wmux, Herdr, tmux)
+status: active
 tags:
-  - "multiplexer"
-  - "cmux"
-  - "wmux"
-  - "herdr"
-  - "tmux"
-  - "statusline"
+    - multiplexer
+    - cmux
+    - wmux
+    - herdr
+    - tmux
+    - statusline
 created_at: 2026-10-21T13:00:00Z
-updated_at: 2026-11-21T03:13:43Z
-primary_agent: "antigravity-agy"
+updated_at: 2026-11-26T20:33:44.6079362Z
+primary_agent: antigravity-agy
 ---
 # Multiplexer Hooks (cmux, wmux, Herdr, tmux)
 
@@ -57,7 +57,7 @@ Watcher emits standard OSC title escape sequences (`\x1b]0;watcher: <topic>\x07`
 ## 4. Next Steps
 - [x] Verify `wmux` multi-window topic/subtopic grouping and cross-window focus on Windows.
 - [x] Verify `tmux` and `Herdr` multi-window topic/subtopic grouping and WSL2 interactive test labs on Linux.
-- [ ] Live-test `cmux` workspace-group routing and cross-window focus on macOS.
+- [x] Live-test `cmux` workspace-group routing and cross-window focus on macOS.
 
 ## 5. Checkpoint History
 | Checkpoint | Timestamp | Agent | Summary |
@@ -65,3 +65,4 @@ Watcher emits standard OSC title escape sequences (`\x1b]0;watcher: <topic>\x07`
 | `chk-01` | 2026-10-21 13:30 | antigravity-agy | Implemented watcher statusline command running in <3ms |
 | `chk-02` | 2026-10-21 19:00 | claude-code | Added tmux and Zellij configuration documentation |
 | `chk-03` | 2026-11-21 03:13 | antigravity-agy | Implemented 1-primary-mux-per-OS (wmux, Herdr, tmux, cmux), live session locks, collapsible Archived tree, responsive footer, and WSL2 labs |
+| `chk-04` | 2026-11-26 20:33 | antigravity-agy | Verified live cmux multi-session, cross-topic, and subtopic workspace-group routing on macOS via ttyd/cloudflared CI lab |

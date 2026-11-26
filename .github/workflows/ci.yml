@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       interactive_macos:
-        description: "Launch interactive macOS web terminal (via tmate) to test cmux"
+        description: "Launch interactive macOS web terminal (ttyd + Cloudflare Tunnel) with cmux pre-staged"
         required: false
         default: false
         type: boolean
       debug_ssh:
-        description: "Start interactive tmate SSH session on failure"
+        description: "Launch interactive web terminal (ttyd + Cloudflare Tunnel) on test failure"
         required: false
         default: false
         type: boolean
@@ -61,19 +61,125 @@ jobs:
           if [ "$RUNNER_OS" == "Windows" ]; then BIN="${BIN}.exe"; fi
           bash ./scripts/posix-smoke-test.sh "$BIN"
 
-      - name: Launch interactive macOS web terminal (tmate)
+      - name: Setup macOS cmux & Watcher interactive lab
         if: ${{ matrix.os == 'macos-latest' && inputs.interactive_macos }}
-        uses: mxschmitt/action-tmate@v3
-        with:
-          limit-access-to-actor: false
-        timeout-minutes: 30
+        shell: bash
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash ./scripts/macos-cmux-lab.sh --setup
 
-      - name: Interactive SSH session on failure (Optional)
-        if: ${{ failure() && inputs.debug_ssh }}
-        uses: mxschmitt/action-tmate@v3
-        with:
-          limit-access-to-actor: false
-        timeout-minutes: 15
+      - name: Launch interactive macOS web terminal (ttyd + Cloudflare Tunnel)
+        if: ${{ matrix.os == 'macos-latest' && inputs.interactive_macos }}
+        shell: bash
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          export HOMEBREW_NO_INSTALL_CLEANUP=1
+          brew install ttyd cloudflared
+
+          rm -f /tmp/watcher-stop-macos-lab /tmp/ttyd.log /tmp/cloudflared.log
+          mkdir -p "$HOME/watcher-macos-lab"
+          cd "$HOME/watcher-macos-lab"
+
+          nohup ttyd -W -i 127.0.0.1 -p 7681 zsh -l >/tmp/ttyd.log 2>&1 &
+          nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:7681 >/tmp/cloudflared.log 2>&1 &
+
+          TUNNEL_URL=""
+          for _ in $(seq 1 30); do
+            TUNNEL_URL="$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/cloudflared.log 2>/dev/null | grep -v '^https://api\.' | head -n 1 || true)"
+            if [ -n "$TUNNEL_URL" ]; then
+              break
+            fi
+            sleep 1
+          done
+
+          if [ -z "$TUNNEL_URL" ]; then
+            echo "Error: cloudflared did not produce a trycloudflare URL within 30s."
+            echo "--- /tmp/cloudflared.log ---"
+            cat /tmp/cloudflared.log || true
+            echo "--- /tmp/ttyd.log ---"
+            cat /tmp/ttyd.log || true
+            exit 1
+          fi
+
+          echo "========================================================================"
+          echo " Interactive macOS Web Terminal Ready (ttyd + Cloudflare Quick Tunnel)"
+          echo " URL: $TUNNEL_URL"
+          echo " Stop cleanly anytime by running 'stop-lab' inside the web terminal."
+          echo "========================================================================"
+          echo "::notice title=Interactive macOS Terminal::Open $TUNNEL_URL"
+
+          ELAPSED=0
+          while [ "$ELAPSED" -lt 1800 ]; do
+            if [ -f /tmp/watcher-stop-macos-lab ]; then
+              echo "Detected /tmp/watcher-stop-macos-lab; shutting down interactive macOS lab cleanly."
+              exit 0
+            fi
+            sleep 5
+            ELAPSED=$((ELAPSED + 5))
+          done
+          echo "30-minute interactive macOS session window elapsed; exiting cleanly."
+          exit 0
+
+      - name: Launch interactive debug terminal on failure (ttyd + Cloudflare Tunnel)
+        if: ${{ failure() && inputs.debug_ssh && !inputs.interactive_macos && matrix.os != 'windows-latest' }}
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            export HOMEBREW_NO_AUTO_UPDATE=1
+            export HOMEBREW_NO_INSTALL_CLEANUP=1
+            brew install ttyd cloudflared
+            DBG_SHELL="zsh -l"
+          else
+            mkdir -p /tmp/debug-bin
+            curl -fsSL -o /tmp/debug-bin/ttyd https://github.com/tsl0922/ttyd/releases/latest/download/ttyd.x86_64
+            curl -fsSL -o /tmp/debug-bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+            chmod +x /tmp/debug-bin/ttyd /tmp/debug-bin/cloudflared
+            export PATH="/tmp/debug-bin:$PATH"
+            DBG_SHELL="bash -l"
+          fi
+
+          rm -f /tmp/watcher-stop-debug-lab /tmp/ttyd-debug.log /tmp/cloudflared-debug.log
+          nohup ttyd -W -i 127.0.0.1 -p 7682 $DBG_SHELL >/tmp/ttyd-debug.log 2>&1 &
+          nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:7682 >/tmp/cloudflared-debug.log 2>&1 &
+
+          TUNNEL_URL=""
+          for _ in $(seq 1 30); do
+            TUNNEL_URL="$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/cloudflared-debug.log 2>/dev/null | grep -v '^https://api\.' | head -n 1 || true)"
+            if [ -n "$TUNNEL_URL" ]; then
+              break
+            fi
+            sleep 1
+          done
+
+          if [ -z "$TUNNEL_URL" ]; then
+            echo "Error: cloudflared did not produce a trycloudflare URL within 30s."
+            cat /tmp/cloudflared-debug.log || true
+            cat /tmp/ttyd-debug.log || true
+            exit 1
+          fi
+
+          echo "========================================================================"
+          echo " Interactive Debug Web Terminal Ready (${{ matrix.os }})"
+          echo " URL: $TUNNEL_URL"
+          echo " Stop cleanly anytime with: touch /tmp/watcher-stop-debug-lab"
+          echo "========================================================================"
+          echo "::notice title=Interactive Debug Terminal (${{ matrix.os }})::Open $TUNNEL_URL"
+
+          ELAPSED=0
+          while [ "$ELAPSED" -lt 900 ]; do
+            if [ -f /tmp/watcher-stop-debug-lab ]; then
+              echo "Detected /tmp/watcher-stop-debug-lab; exiting cleanly."
+              exit 0
+            fi
+            sleep 5
+            ELAPSED=$((ELAPSED + 5))
+          done
+          echo "15-minute debug window elapsed; exiting cleanly."
+          exit 0
 
   cross-compile:
     name: Cross-Compile Matrix

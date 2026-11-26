@@ -3,10 +3,11 @@ package steering_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
-	"github.com/watcher-org/watcher/internal/steering"
-	"github.com/watcher-org/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/steering"
+	"github.com/adityats2020/watcher/internal/topic"
 )
 
 func TestSteeringAndActiveTopic(t *testing.T) {
@@ -151,5 +152,98 @@ func TestInstallGlobalRulesIsolatedHome(t *testing.T) {
 		if _, err := os.Stat(f); err != nil {
 			t.Errorf("expected global config %s to exist: %v", f, err)
 		}
+	}
+}
+
+func TestInstallGlobalRulesPreservesExistingCodexAndSettings(t *testing.T) {
+	fakeHome, err := os.MkdirTemp("", "watcher-home-preserve-*")
+	if err != nil {
+		t.Fatalf("creating fake home: %v", err)
+	}
+	defer os.RemoveAll(fakeHome)
+
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
+
+	// Pre-populate custom ~/.codex/instructions.md
+	codexDir := filepath.Join(fakeHome, ".codex")
+	_ = os.MkdirAll(codexDir, 0755)
+	codexFile := filepath.Join(codexDir, "instructions.md")
+	customCodex := "# Personal Codex Preferences\nAlways write idiomatic Go.\n"
+	if err := os.WriteFile(codexFile, []byte(customCodex), 0644); err != nil {
+		t.Fatalf("writing custom codex instructions: %v", err)
+	}
+
+	// Pre-populate custom ~/.claude/settings.json with unrelated key + existing custom statusLine
+	claudeDir := filepath.Join(fakeHome, ".claude")
+	_ = os.MkdirAll(claudeDir, 0755)
+	claudeSettings := filepath.Join(claudeDir, "settings.json")
+	customJSON := "{\n  \"model\": \"opus\",\n  \"statusLine\": {\n    \"type\": \"command\",\n    \"command\": \"my-custom-statusline\"\n  }\n}\n"
+	if err := os.WriteFile(claudeSettings, []byte(customJSON), 0644); err != nil {
+		t.Fatalf("writing custom claude settings: %v", err)
+	}
+
+	// Call InstallGlobalRules twice to verify non-destructive + idempotent behavior
+	if _, err := steering.InstallGlobalRules(); err != nil {
+		t.Fatalf("1st InstallGlobalRules failed: %v", err)
+	}
+	if _, err := steering.InstallGlobalRules(); err != nil {
+		t.Fatalf("2nd InstallGlobalRules failed: %v", err)
+	}
+
+	codexData, err := os.ReadFile(codexFile)
+	if err != nil {
+		t.Fatalf("reading codex instructions: %v", err)
+	}
+	codexStr := string(codexData)
+	if !strings.Contains(codexStr, "Always write idiomatic Go.") {
+		t.Errorf("expected custom codex instructions to be preserved, got:\n%s", codexStr)
+	}
+	if strings.Count(codexStr, steering.GlobalRuleStartMarker) != 1 || strings.Count(codexStr, steering.GlobalRuleEndMarker) != 1 {
+		t.Errorf("expected exactly 1 marked Watcher rule block in codex instructions, got:\n%s", codexStr)
+	}
+
+	settingsData, err := os.ReadFile(claudeSettings)
+	if err != nil {
+		t.Fatalf("reading claude settings: %v", err)
+	}
+	if !strings.Contains(string(settingsData), `"model": "opus"`) {
+		t.Errorf("expected unrelated settings keys to be preserved, got:\n%s", string(settingsData))
+	}
+	if !strings.Contains(string(settingsData), "statusline") {
+		t.Errorf("expected Watcher statusLine to be updated, got:\n%s", string(settingsData))
+	}
+
+	bakData, err := os.ReadFile(claudeSettings + ".watcher.bak")
+	if err != nil {
+		t.Fatalf("expected backup file %s.watcher.bak to be created: %v", claudeSettings, err)
+	}
+	if !strings.Contains(string(bakData), "my-custom-statusline") {
+		t.Errorf("expected backup to preserve prior statusLine command, got:\n%s", string(bakData))
+	}
+}
+
+func TestHomeRootSkipsRootSteeringFiles(t *testing.T) {
+	fakeHome, err := os.MkdirTemp("", "watcher-home-skip-*")
+	if err != nil {
+		t.Fatalf("creating fake home: %v", err)
+	}
+	defer os.RemoveAll(fakeHome)
+
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
+
+	if err := steering.InitWatcherWorkspace(fakeHome); err != nil {
+		t.Fatalf("InitWatcherWorkspace in fakeHome failed: %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(fakeHome, "AGENTS.md")); !os.IsNotExist(err) {
+		t.Errorf("expected ~/AGENTS.md NOT to be created in home root")
+	}
+	if _, err := os.Stat(filepath.Join(fakeHome, "CLAUDE.md")); !os.IsNotExist(err) {
+		t.Errorf("expected ~/CLAUDE.md NOT to be created in home root")
+	}
+	if _, err := os.Stat(filepath.Join(fakeHome, ".watcher", ".gitignore")); err != nil {
+		t.Errorf("expected ~/.watcher/.gitignore to be created: %v", err)
 	}
 }

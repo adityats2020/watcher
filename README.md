@@ -1,6 +1,6 @@
-![Watcher Hero Banner](/C:/Users/adity/.gemini/antigravity/brain/f42976cf-695c-4ec3-996d-4e1c7215cd31/watcher_hero_banner.png)
+![Watcher Hero Banner](assets/hero-banner.png)
 
-[![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
+[![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-10B981?style=flat-square)](LICENSE)
 
 **Stop hoarding 20 terminal tabs out of fear of losing a session.**  
 Organize every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
@@ -45,10 +45,10 @@ Today, running CLI agents across those threads forces you into a broken workflow
 Launch `watcher` from **any project repository**—or directly from your **home directory (`~`)** as your personal engineering mission control:
 
 ### 1. Topic Hierarchy & Live MADR Knowledge Base Preview
-![Watcher TUI Cockpit](/C:/Users/adity/.gemini/antigravity/brain/f42976cf-695c-4ec3-996d-4e1c7215cd31/watcher_screenshot_cockpit.png)
+![Watcher TUI Cockpit](assets/screenshot-cockpit.png)
 
 ### 2. Instant Session Transcript Preview & 1-Key Session Resumption (`Enter` / `r`)
-![Watcher Session Transcript Preview & Resume](/C:/Users/adity/.gemini/antigravity/brain/f42976cf-695c-4ec3-996d-4e1c7215cd31/watcher_screenshot_resume.png)
+![Watcher Session Transcript Preview & Resume](assets/screenshot-session-resume.png)
 
 ### Zero-Shortcut Ergonomics: One Unified Tree
 Everything lives in a single navigable tree. You don't need to memorize complex keychords—just use **`↑`/`↓`** and press **`Enter`**:
@@ -99,14 +99,19 @@ As your context window fills up, Watcher automatically nudges you before token c
 
 ## 🚀 60-Second Quickstart
 
-### 1. Build & Install
+### 1. Install
+Install with Go, download a prebuilt binary from [GitHub Releases](https://github.com/adityats2020/watcher/releases), or build from source:
 ```bash
-git clone https://github.com/watcher-org/watcher.git
+# Option A: Go install (requires Go 1.22+)
+go install github.com/adityats2020/watcher/cmd/watcher@latest
+
+# Option B: Build from source
+git clone https://github.com/adityats2020/watcher.git
 cd watcher
-go build -o bin/watcher ./cmd/watcher
+go install ./cmd/watcher
 
 # Install global steering rules & statusline integration for Claude, Antigravity, and Codex
-./bin/watcher install --global
+watcher install --global
 ```
 
 ### 2. Launch the Cockpit Anywhere
@@ -186,4 +191,4 @@ Skip Watcher for quick one-off terminal questions, single-turn shell scripts, or
 
 ## 📜 License
 
-MIT License. See [LICENSE](LICENSE) for details.
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for details.

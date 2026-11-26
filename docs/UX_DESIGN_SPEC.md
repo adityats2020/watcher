@@ -164,7 +164,7 @@ The TUI automatically inspects `$NERD_FONTS` or evaluates `watcher.yaml` configu
 ╭─ 📁 TOPICS (4) ────────────────────╮╭─ 📖 KNOWLEDGE BASE: auth-system/oauth-provider ────╮
 │                                    ││ ╭────────────────────────────────────────────────╮ │
 │ ▼ 󰉋 auth-system          ● [ACTIVE]││ │ 󰚩 Claude Code  ⚡ 3 Checkpoints  🏷️ #security #jwt│ │
-│   │ 󰓼 3 chks  🏷️ #security #backend││ │ Last updated: 14 mins ago by @aditya          │ │
+│   │ 󰓼 3 chks  🏷️ #security #backend││ │ Last updated: 14 mins ago by @alex_k          │ │
 │   ├─ 󰉌 session-storage   ● active  ││ ╰────────────────────────────────────────────────╯ │
 │   └─ 󰉌 oauth-provider    ● active  ││                                                    │
 │                                    ││ # OAuth2 Provider Integration                      │

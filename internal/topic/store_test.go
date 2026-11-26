@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/watcher-org/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/topic"
 )
 
 func TestTopicCreateAndParse(t *testing.T) {
@@ -129,5 +129,32 @@ func TestFindWatcherRoot(t *testing.T) {
 	absFound, _ := filepath.Abs(found)
 	if absTemp != absFound {
 		t.Errorf("expected root %s, got %s", absTemp, absFound)
+	}
+}
+
+func TestFindWatcherRootStopsAtGitBoundary(t *testing.T) {
+	parentDir, err := os.MkdirTemp("", "watcher-home-*")
+	if err != nil {
+		t.Fatalf("creating temp dir: %v", err)
+	}
+	defer os.RemoveAll(parentDir)
+
+	// Simulate ~/.watcher in parent directory
+	if err := os.MkdirAll(filepath.Join(parentDir, ".watcher"), 0755); err != nil {
+		t.Fatalf("creating parent .watcher: %v", err)
+	}
+
+	// Simulate an uninitialized child git repository under parent
+	childRepo := filepath.Join(parentDir, "Projects", "uninitialized-repo")
+	subDir := filepath.Join(childRepo, "pkg", "auth")
+	if err := os.MkdirAll(filepath.Join(childRepo, ".git"), 0755); err != nil {
+		t.Fatalf("creating child .git: %v", err)
+	}
+	if err := os.MkdirAll(subDir, 0755); err != nil {
+		t.Fatalf("creating nested subDir: %v", err)
+	}
+
+	if found, err := topic.FindWatcherRoot(subDir); err == nil {
+		t.Fatalf("expected FindWatcherRoot to stop at .git boundary instead of escaping to %s", found)
 	}
 }

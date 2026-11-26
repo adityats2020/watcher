@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/watcher-org/watcher/internal/topic"
-	"github.com/watcher-org/watcher/internal/ui/modals"
+	"github.com/adityats2020/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/ui/modals"
 )
 
 func TestLauncherModalRender(t *testing.T) {

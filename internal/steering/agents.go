@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/watcher-org/watcher/internal/session"
-	"github.com/watcher-org/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/session"
+	"github.com/adityats2020/watcher/internal/topic"
 )
 
 const StaticAgentsMarkdown = `# AGENTS.md
@@ -60,22 +60,44 @@ See [AGENTS.md](../../AGENTS.md) and ` + "`.watcher/active/topic.md`" + ` for ac
 - Record milestones with ` + "`watcher checkpoint -m \"<summary>\" --completed \"<task>\" --agent \"antigravity-agy\"`" + `.
 `
 
+const WatcherInternalGitignore = `# Ephemeral local Watcher state (auto-generated; keep topics/ tracked in Git)
+/active
+/active.target
+/history/
+/cache/
+/locks/
+/*.lock
+/local.json
+/mux_groups.json
+/theme
+/orphans.jsonl
+`
+
 // EnsureStaticSteeringFiles scaffolds the static zero-diff steering files into a project.
 func EnsureStaticSteeringFiles(rootDir string) error {
-	agentsFile := filepath.Join(rootDir, "AGENTS.md")
-	if data, err := os.ReadFile(agentsFile); err == nil {
-		// Already exists, check if header is present
-		if !strings.Contains(string(data), "WATCHER_STATIC_HEADER_START") {
-			content := string(data) + "\n\n" + StaticAgentsMarkdown
-			_ = os.WriteFile(agentsFile, []byte(content), 0644)
-		}
-	} else {
-		_ = os.WriteFile(agentsFile, []byte(StaticAgentsMarkdown), 0644)
+	absRoot, absErr := filepath.Abs(rootDir)
+	if absErr != nil {
+		absRoot = filepath.Clean(rootDir)
 	}
+	home, homeErr := os.UserHomeDir()
+	isHomeRoot := homeErr == nil && home != "" && strings.EqualFold(absRoot, filepath.Clean(home))
 
-	claudeFile := filepath.Join(rootDir, "CLAUDE.md")
-	if _, err := os.Stat(claudeFile); os.IsNotExist(err) {
-		_ = os.WriteFile(claudeFile, []byte(ClaudePointerContent), 0644)
+	if !isHomeRoot {
+		agentsFile := filepath.Join(rootDir, "AGENTS.md")
+		if data, err := os.ReadFile(agentsFile); err == nil {
+			// Already exists, check if header is present
+			if !strings.Contains(string(data), "WATCHER_STATIC_HEADER_START") {
+				content := string(data) + "\n\n" + StaticAgentsMarkdown
+				_ = os.WriteFile(agentsFile, []byte(content), 0644)
+			}
+		} else {
+			_ = os.WriteFile(agentsFile, []byte(StaticAgentsMarkdown), 0644)
+		}
+
+		claudeFile := filepath.Join(rootDir, "CLAUDE.md")
+		if _, err := os.Stat(claudeFile); os.IsNotExist(err) {
+			_ = os.WriteFile(claudeFile, []byte(ClaudePointerContent), 0644)
+		}
 	}
 
 	geminiDir := filepath.Join(rootDir, ".gemini", "rules")
@@ -94,6 +116,13 @@ func InitWatcherWorkspace(rootDir string) error {
 	for _, sub := range []string{"topics", "history", "locks"} {
 		if err := os.MkdirAll(filepath.Join(watcherDir, sub), 0755); err != nil {
 			return fmt.Errorf("creating .watcher/%s: %w", sub, err)
+		}
+	}
+
+	internalGitignore := filepath.Join(watcherDir, ".gitignore")
+	if _, err := os.Stat(internalGitignore); os.IsNotExist(err) {
+		if err := os.WriteFile(internalGitignore, []byte(WatcherInternalGitignore), 0644); err != nil {
+			return fmt.Errorf("writing .watcher/.gitignore: %w", err)
 		}
 	}
 

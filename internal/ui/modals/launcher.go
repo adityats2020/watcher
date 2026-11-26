@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/watcher-org/watcher/internal/topic"
-	"github.com/watcher-org/watcher/internal/ui/theme"
+	"github.com/adityats2020/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/ui/theme"
 )
 
 // AgentOption represents an AI CLI tool choice.

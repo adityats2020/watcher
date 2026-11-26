@@ -1,6 +1,7 @@
 package steering
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -8,6 +9,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+)
+
+const (
+	GlobalRuleStartMarker = "<!-- WATCHER_GLOBAL_RULE_START -->"
+	GlobalRuleEndMarker   = "<!-- WATCHER_GLOBAL_RULE_END -->"
 )
 
 const GlobalWatcherRuleContent = `# Watcher Global Steering Rule
@@ -77,11 +83,11 @@ func InstallGlobalRules() ([]string, error) {
 		installedPaths = append(installedPaths, agyRuleFile)
 	}
 
-	// 3. Codex CLI (~/.codex/instructions.md)
+	// 3. Codex CLI (~/.codex/instructions.md) - upsert inside markers to preserve existing custom instructions
 	codexDir := filepath.Join(home, ".codex")
 	_ = os.MkdirAll(codexDir, 0755)
 	codexFile := filepath.Join(codexDir, "instructions.md")
-	if err := os.WriteFile(codexFile, []byte(GlobalWatcherRuleContent), 0644); err == nil {
+	if err := upsertMarkedMarkdown(codexFile, GlobalWatcherRuleContent); err == nil {
 		installedPaths = append(installedPaths, codexFile)
 	}
 
@@ -145,10 +151,59 @@ func resolveStatuslineCommand(home string) string {
 	return "watcher statusline"
 }
 
+func upsertMarkedMarkdown(filePath, content string) error {
+	wrapped := GlobalRuleStartMarker + "\n" + strings.TrimSpace(content) + "\n" + GlobalRuleEndMarker + "\n"
+
+	data, err := os.ReadFile(filePath)
+	if err != nil || len(bytes.TrimSpace(data)) == 0 {
+		return os.WriteFile(filePath, []byte(wrapped), 0644)
+	}
+
+	existing := string(data)
+	startIdx := strings.Index(existing, GlobalRuleStartMarker)
+	endIdx := strings.Index(existing, GlobalRuleEndMarker)
+	if startIdx >= 0 && endIdx > startIdx {
+		afterEnd := existing[endIdx+len(GlobalRuleEndMarker):]
+		afterEnd = strings.TrimLeft(afterEnd, "\r\n")
+		beforeStart := strings.TrimRight(existing[:startIdx], "\r\n")
+
+		var updated strings.Builder
+		if beforeStart != "" {
+			updated.WriteString(beforeStart)
+			updated.WriteString("\n\n")
+		}
+		updated.WriteString(strings.TrimSuffix(wrapped, "\n"))
+		if afterEnd != "" {
+			updated.WriteString("\n\n")
+			updated.WriteString(afterEnd)
+		} else {
+			updated.WriteByte('\n')
+		}
+		return os.WriteFile(filePath, []byte(updated.String()), 0644)
+	}
+
+	if strings.Contains(existing, "# Watcher Global Steering Rule") {
+		// Existing unmanaged Watcher rule already present; do not duplicate or wipe surrounding instructions
+		return nil
+	}
+
+	combined := strings.TrimRight(existing, "\r\n") + "\n\n" + wrapped
+	return os.WriteFile(filePath, []byte(combined), 0644)
+}
+
 func upsertJSONStatusLine(settingsPath string, statusLineConfig map[string]interface{}) error {
 	settings := make(map[string]interface{})
-	if data, err := os.ReadFile(settingsPath); err == nil && len(data) > 0 {
-		_ = json.Unmarshal(data, &settings)
+	if data, err := os.ReadFile(settingsPath); err == nil {
+		if len(bytes.TrimSpace(data)) > 0 {
+			if err := json.Unmarshal(data, &settings); err != nil {
+				return fmt.Errorf("parsing %s: %w", settingsPath, err)
+			}
+			if slMap, ok := settings["statusLine"].(map[string]interface{}); ok {
+				if existingCmd, ok := slMap["command"].(string); ok && strings.TrimSpace(existingCmd) != "" && !strings.Contains(existingCmd, "watcher") {
+					_ = os.WriteFile(settingsPath+".watcher.bak", data, 0644)
+				}
+			}
+		}
 	}
 	settings["statusLine"] = statusLineConfig
 

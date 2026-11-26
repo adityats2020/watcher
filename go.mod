@@ -1,4 +1,4 @@
-module github.com/watcher-org/watcher
+module github.com/adityats2020/watcher
 
 go 1.22.0
 

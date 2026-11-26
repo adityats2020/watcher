@@ -7,8 +7,8 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/watcher-org/watcher/internal/topic"
-	"github.com/watcher-org/watcher/internal/ui/theme"
+	"github.com/adityats2020/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/ui/theme"
 )
 
 // NewTopicModal is the overlay form for creating topics and subtopics with a single string.

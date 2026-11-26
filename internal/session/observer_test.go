@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/watcher-org/watcher/internal/session"
+	"github.com/adityats2020/watcher/internal/session"
 )
 
 func TestEncodeProjectPath(t *testing.T) {

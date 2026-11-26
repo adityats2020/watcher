@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/watcher-org/watcher/internal/session"
-	"github.com/watcher-org/watcher/internal/topic"
-	"github.com/watcher-org/watcher/internal/ui"
+	"github.com/adityats2020/watcher/internal/session"
+	"github.com/adityats2020/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/ui"
 )
 
 func TestBuildUnifiedTree(t *testing.T) {

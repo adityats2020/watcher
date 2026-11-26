@@ -1,0 +1,19 @@
+name: Feature Request
+description: Suggest an improvement, integration, or new capability for Watcher
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What workflow friction or missing capability are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How would you like Watcher to behave (CLI flags, TUI interaction, multiplexer integration)?
+    validations:
+      required: true

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/watcher-org/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/topic"
 )
 
 // Mutator manages safe checkpoint appending, task completions, and snapshots.
@@ -36,6 +36,15 @@ func (m *Mutator) NextCheckpointID(t *topic.Topic) string {
 	return fmt.Sprintf("chk-%02d", maxIdx+1)
 }
 
+func sanitizeTableCell(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "|", "¦")
+	return s
+}
+
 // AppendCheckpoint safely appends a new checkpoint entry to topic.md.
 func (m *Mutator) AppendCheckpoint(t *topic.Topic, agent, summary string) (string, error) {
 	if summary == "" {
@@ -44,6 +53,8 @@ func (m *Mutator) AppendCheckpoint(t *topic.Topic, agent, summary string) (strin
 	if agent == "" {
 		agent = "user"
 	}
+	agent = sanitizeTableCell(agent)
+	summary = sanitizeTableCell(summary)
 
 	chkID := m.NextCheckpointID(t)
 	now := time.Now().UTC()

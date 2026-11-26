@@ -7,9 +7,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/watcher-org/watcher/internal/session"
-	"github.com/watcher-org/watcher/internal/topic"
-	"github.com/watcher-org/watcher/internal/ui"
+	"github.com/adityats2020/watcher/internal/session"
+	"github.com/adityats2020/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/ui"
 )
 
 func setupTestWorkspace(t *testing.T) string {

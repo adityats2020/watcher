@@ -13,14 +13,17 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/watcher-org/watcher/internal/checkpoint"
-	"github.com/watcher-org/watcher/internal/mux"
-	"github.com/watcher-org/watcher/internal/session"
-	"github.com/watcher-org/watcher/internal/steering"
-	"github.com/watcher-org/watcher/internal/topic"
-	"github.com/watcher-org/watcher/internal/ui"
-	"github.com/watcher-org/watcher/internal/ui/theme"
+	"github.com/adityats2020/watcher/internal/checkpoint"
+	"github.com/adityats2020/watcher/internal/mux"
+	"github.com/adityats2020/watcher/internal/session"
+	"github.com/adityats2020/watcher/internal/steering"
+	"github.com/adityats2020/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/ui"
+	"github.com/adityats2020/watcher/internal/ui/theme"
 )
+
+// Version is overridden at release build time via -ldflags "-X main.Version=vX.Y.Z".
+var Version = "v0.1.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -50,16 +53,17 @@ func main() {
 		cmdLaunch()
 	case "resume":
 		cmdResume()
+	case "version", "--version", "-v", "-V":
+		fmt.Printf("watcher %s\n", Version)
 	case "help", "--help", "-h":
 		printHelp()
 	default:
-		// Unknown subcommand or flags passed to TUI
 		if strings.HasPrefix(os.Args[1], "-") {
-			runTUI()
-		} else {
-			fmt.Printf("Unknown command: %s\nRun 'watcher help' for available commands.\n", os.Args[1])
+			fmt.Printf("Unknown flag: %s\nRun 'watcher --help' for available commands.\n", os.Args[1])
 			os.Exit(1)
 		}
+		fmt.Printf("Unknown command: %s\nRun 'watcher help' for available commands.\n", os.Args[1])
+		os.Exit(1)
 	}
 }
 
@@ -554,9 +558,6 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 		}
 	}
 
-	// Ensure global rules and CLI statusLine integrations (agy / claude) are active
-	_, _ = steering.InstallGlobalRules()
-
 	// Snapshot topic before session
 	mut := checkpoint.NewMutator()
 	_, _ = mut.CreateSnapshot(root, t)
@@ -657,5 +658,6 @@ USAGE:
   watcher checkpoint -m ".." Append a checkpoint to the active topic
   watcher status             Show current topic status
   watcher statusline         Print fast single-line status for tmux/cmux/agy/claude
-  watcher install --global   Install steering rules into Claude, Antigravity, and Codex`)
+  watcher install --global   Install steering rules into Claude, Antigravity, and Codex
+  watcher version            Print watcher version`)
 }

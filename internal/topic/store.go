@@ -30,6 +30,11 @@ func FindWatcherRoot(startDir string) (string, error) {
 			return curr, nil
 		}
 
+		// Never cross a Git repository boundary (e.g. an uninitialized child repo must not inherit ~/.watcher)
+		if _, gitErr := os.Stat(filepath.Join(curr, ".git")); gitErr == nil {
+			return "", fmt.Errorf("no .watcher directory found in git repository %s", curr)
+		}
+
 		parent := filepath.Dir(curr)
 		if parent == curr {
 			break

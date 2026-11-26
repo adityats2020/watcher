@@ -1,0 +1,59 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Watcher
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please include environment details below so we can reproduce it quickly.
+  - type: input
+    id: version
+    attributes:
+      label: Watcher Version
+      description: Run `watcher --version`
+      placeholder: e.g. v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS
+        - Windows
+        - Linux / WSL2
+    validations:
+      required: true
+  - type: dropdown
+    id: multiplexer
+    attributes:
+      label: Terminal Multiplexer
+      options:
+        - cmux (macOS)
+        - wmux (Windows)
+        - Herdr (Linux)
+        - tmux
+        - None / Standard Terminal
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: AI Agent CLI
+      options:
+        - Claude Code (claude)
+        - Antigravity (agy)
+        - Gemini CLI (gemini)
+        - OpenAI Codex (codex)
+        - GitHub Copilot (copilot)
+        - N/A (TUI / CLI core)
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: Steps to Reproduce & Expected vs. Actual Behavior
+      description: Describe what you ran, what you expected, and what actually happened.
+    validations:
+      required: true

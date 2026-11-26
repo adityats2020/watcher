@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/watcher-org/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/topic"
 )
 
 // Kind identifies the active terminal multiplexer.
@@ -95,6 +95,24 @@ func SaveLedger(rootDir string, ledger *GroupLedger) error {
 		return err
 	}
 	return os.WriteFile(path, append(data, '\n'), 0644)
+}
+
+func resolveWatcherCLI(r CommandRunner) string {
+	if _, isOS := r.(osCommandRunner); isOS {
+		if _, err := exec.LookPath("watcher"); err != nil {
+			if exe, exeErr := os.Executable(); exeErr == nil && exe != "" &&
+				!strings.Contains(exe, ".test") && !strings.Contains(exe, "go-build") {
+				if strings.ContainsAny(exe, " \t") {
+					if runtime.GOOS == "windows" {
+						return fmt.Sprintf("& '%s'", strings.ReplaceAll(exe, "'", "''"))
+					}
+					return fmt.Sprintf("%q", exe)
+				}
+				return exe
+			}
+		}
+	}
+	return "watcher"
 }
 
 func resolveWMUXBinary(r CommandRunner) (string, bool) {
@@ -514,7 +532,8 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 	entry.MuxKind = kind
 	entry.UpdatedAt = time.Now().UTC()
 
-	watcherCmd := fmt.Sprintf("watcher launch %s --topic %s --in-grouped-tab", agent, t.ID)
+	watcherBin := resolveWatcherCLI(r)
+	watcherCmd := fmt.Sprintf("%s launch %s --topic %s --in-grouped-tab", watcherBin, agent, t.ID)
 	if len(extraArgs) > 0 {
 		watcherCmd += " " + strings.Join(extraArgs, " ")
 	}
@@ -611,7 +630,7 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 				time.Sleep(350 * time.Millisecond)
 			}
 			_, _ = r.Run(wmuxBin, "set-status", statusLabel, "--pane", targetPty)
-			shellCmd := fmt.Sprintf("cd \"%s\"; %s", rootDir, watcherCmd)
+			shellCmd := fmt.Sprintf("cd '%s'; %s", strings.ReplaceAll(rootDir, "'", "''"), watcherCmd)
 			_, _ = r.Run(wmuxBin, "send", shellCmd, "--submit", "--to", targetPty)
 			cleanupTransientWMUXWorkspace(r, wmuxBin, wsID)
 		} else {
@@ -742,7 +761,7 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 		if seq > 1 {
 			termName = fmt.Sprintf("%s-%d", termName, seq)
 		}
-		shellCmd := fmt.Sprintf("cd \"%s\" && %s", rootDir, watcherCmd)
+		shellCmd := fmt.Sprintf("cd '%s' && %s", strings.ReplaceAll(rootDir, "'", "'\\''"), watcherCmd)
 		if out, err := r.Run(herdrBin, "run", "--bg", "--name", termName, "sh", "-c", shellCmd); err != nil {
 			return kind, fmt.Errorf("herdr (%s) run failed: %v (%s)", herdrBin, err, strings.TrimSpace(string(out)))
 		}

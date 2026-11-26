@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/watcher-org/watcher/internal/session"
+	"github.com/adityats2020/watcher/internal/session"
 )
 
 func TestLiveSessionLifecycleAndStalePruning(t *testing.T) {

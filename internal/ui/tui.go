@@ -13,12 +13,12 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/watcher-org/watcher/internal/mux"
-	"github.com/watcher-org/watcher/internal/session"
-	"github.com/watcher-org/watcher/internal/steering"
-	"github.com/watcher-org/watcher/internal/topic"
-	"github.com/watcher-org/watcher/internal/ui/modals"
-	"github.com/watcher-org/watcher/internal/ui/theme"
+	"github.com/adityats2020/watcher/internal/mux"
+	"github.com/adityats2020/watcher/internal/session"
+	"github.com/adityats2020/watcher/internal/steering"
+	"github.com/adityats2020/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/ui/modals"
+	"github.com/adityats2020/watcher/internal/ui/theme"
 )
 
 type sessionExitMsg struct {

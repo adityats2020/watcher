@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/watcher-org/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/topic"
 )
 
 // SetActiveTopic points .watcher/active to the target topic directory.

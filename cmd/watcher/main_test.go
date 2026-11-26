@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/watcher-org/watcher/internal/checkpoint"
-	"github.com/watcher-org/watcher/internal/steering"
-	"github.com/watcher-org/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/checkpoint"
+	"github.com/adityats2020/watcher/internal/steering"
+	"github.com/adityats2020/watcher/internal/topic"
 )
 
 func TestEndToEndWorkflowAndZeroDiff(t *testing.T) {
@@ -31,13 +31,12 @@ func TestEndToEndWorkflowAndZeroDiff(t *testing.T) {
 		_ = cfgCmd.Run()
 	}
 
-	// Create a standard .gitignore ignoring ephemeral watcher state
-	gitignoreContent := ".watcher/active\n.watcher/active.target\n.watcher/history/\n.watcher/*.lock\n"
-	_ = os.WriteFile(filepath.Join(tempDir, ".gitignore"), []byte(gitignoreContent), 0644)
-
-	// 2. Initialize Watcher workspace
+	// 2. Initialize Watcher workspace (must create self-contained .watcher/.gitignore)
 	if err := steering.InitWatcherWorkspace(tempDir); err != nil {
 		t.Fatalf("InitWatcherWorkspace failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(tempDir, ".watcher", ".gitignore")); err != nil {
+		t.Fatalf("expected InitWatcherWorkspace to create .watcher/.gitignore: %v", err)
 	}
 
 	// Verify AGENTS.md, CLAUDE.md, and .gemini/rules/watcher.md exist
@@ -97,7 +96,11 @@ func TestEndToEndWorkflowAndZeroDiff(t *testing.T) {
 		t.Errorf("expected checkpoint chk-02, got %s", chkID)
 	}
 
-	// 8. CRITICAL: Verify ZERO-DIFF on AGENTS.md and steering files
+	// Simulate ephemeral lock & mux state files
+	_ = os.WriteFile(filepath.Join(tempDir, ".watcher", "locks", "live-test.json"), []byte("{}"), 0644)
+	_ = os.WriteFile(filepath.Join(tempDir, ".watcher", "mux_groups.json"), []byte("{}"), 0644)
+
+	// 8. CRITICAL: Verify ZERO-DIFF on AGENTS.md/steering files and ephemeral .watcher state
 	gitStatusCmd := exec.Command("git", "status", "--porcelain")
 	gitStatusCmd.Dir = tempDir
 	out, err := gitStatusCmd.Output()
@@ -105,12 +108,18 @@ func TestEndToEndWorkflowAndZeroDiff(t *testing.T) {
 		t.Fatalf("git status failed: %v", err)
 	}
 
-	// AGENTS.md, CLAUDE.md, and .gemini rules should NOT be marked modified (M)
+	// AGENTS.md, CLAUDE.md, and .gemini rules should NOT be marked modified (M),
+	// and ephemeral .watcher state (active, active.target, locks, mux_groups.json) must remain gitignored.
 	lines := strings.Split(string(out), "\n")
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "M AGENTS.md") || strings.HasPrefix(line, "M CLAUDE.md") {
 			t.Errorf("CRITICAL FAILURE: Zero-diff violated! Steering file modified: %s", line)
+		}
+		for _, ephemeral := range []string{".watcher/active", ".watcher/active.target", ".watcher/locks", ".watcher/mux_groups.json"} {
+			if strings.Contains(line, ephemeral) {
+				t.Errorf("CRITICAL FAILURE: Ephemeral watcher state not gitignored by .watcher/.gitignore: %s", line)
+			}
 		}
 	}
 }

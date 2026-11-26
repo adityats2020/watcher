@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/watcher-org/watcher/internal/mux"
-	"github.com/watcher-org/watcher/internal/topic"
+	"github.com/adityats2020/watcher/internal/mux"
+	"github.com/adityats2020/watcher/internal/topic"
 )
 
 type mockRunner struct {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/watcher-org/watcher/internal/session"
+	"github.com/adityats2020/watcher/internal/session"
 )
 
 func TestParseTranscriptAndGetRecentMessages(t *testing.T) {
@@ -141,7 +141,7 @@ func TestAntigravityTranscriptEnrichmentAndUserRequestClean(t *testing.T) {
 	recWithBrain := &session.SessionRecord{
 		SessionID:      "session-1792634281",
 		Agent:          "agy",
-		TranscriptPath: `C:\Users\adity\.gemini\antigravity-cli\brain\9903fa08-cd8d-45f9-80bd-d8e8683ca232\.system_generated\logs\transcript.jsonl`,
+		TranscriptPath: `C:\Users\dev\.gemini\antigravity-cli\brain\9903fa08-cd8d-45f9-80bd-d8e8683ca232\.system_generated\logs\transcript.jsonl`,
 	}
 	cmdName, args := session.BuildResumeCommandArgs(recWithBrain)
 	if cmdName != "agy" || len(args) != 2 || args[0] != "--conversation" || args[1] != "9903fa08-cd8d-45f9-80bd-d8e8683ca232" {

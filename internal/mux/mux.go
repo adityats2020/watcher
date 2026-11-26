@@ -1,11 +1,13 @@
 package mux
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -35,6 +37,9 @@ type osCommandRunner struct{}
 
 func (osCommandRunner) Run(name string, args ...string) ([]byte, error) {
 	cmd := exec.Command(name, args...)
+	if filepath.Base(name) == "cmux" {
+		cmd.Env = append(os.Environ(), "CMUX_QUIET=1")
+	}
 	return cmd.CombinedOutput()
 }
 
@@ -218,15 +223,37 @@ func ShouldRedirectToTopicGroup(rootDir string, t *topic.Topic, r CommandRunner,
 		return false
 
 	case KindCMUX:
-		currWS := currentCMUXWorkspaceID(r)
-		if cmuxTopicGroupExists(r, rootDir, groupID) {
-			ledger := LoadLedger(rootDir)
-			if entry, exists := ledger.Groups[groupID]; exists && currWS != "" && contains(entry.WorkspaceIDs, currWS) {
-				return false
+		rawEnvWS := strings.TrimSpace(r.Getenv("CMUX_WORKSPACE_ID"))
+		if rawEnvWS == "" {
+			// Launched from an external shell (e.g. ttyd/Terminal.app) outside cmux:
+			// redirect into cmux whenever the cmux socket is reachable so every session
+			// opens inside its topic's sidebar group.
+			return cmuxIsReachable(r)
+		}
+		currWS := resolveCMUXWorkspaceRef(r, rawEnvWS)
+		existingGrp := findCMUXTopicGroup(r, groupID)
+		ledger := LoadLedger(rootDir)
+		entry := ledger.Groups[groupID]
+		if existingGrp != nil || (entry != nil && len(entry.WorkspaceIDs) > 0) {
+			inGroup := (entry != nil && (contains(entry.WorkspaceIDs, currWS) || contains(entry.WorkspaceIDs, rawEnvWS))) ||
+				(existingGrp != nil && (existingGrp.AnchorWorkspaceRef == currWS || contains(existingGrp.MemberWorkspaceRefs, currWS)))
+			return !inGroup
+		}
+		// Topic group doesn't exist yet: if currWS already belongs to another topic group, redirect.
+		if grpOut, err := r.Run("cmux", "workspace-group", "list", "--json"); err == nil && len(grpOut) > 0 {
+			for _, g := range parseCMUXGroups(grpOut) {
+				if (g.AnchorWorkspaceRef == currWS || contains(g.MemberWorkspaceRefs, currWS)) && !strings.EqualFold(g.Name, groupID) {
+					return true
+				}
 			}
-			// Topic group already exists in cmux sidebar and session was started from another window/workspace ->
-			// route into the existing cmux workspace-group!
-			return true
+		}
+		for gID, e := range ledger.Groups {
+			if gID == groupID || e == nil {
+				continue
+			}
+			if contains(e.WorkspaceIDs, currWS) || contains(e.WorkspaceIDs, rawEnvWS) {
+				return true
+			}
 		}
 		return false
 
@@ -331,33 +358,40 @@ func SyncCurrentTabToTopicGroup(rootDir string, t *topic.Topic, agent string, r 
 
 	switch kind {
 	case KindCMUX:
-		wsID := currentCMUXWorkspaceID(r)
+		rawEnvWS := strings.TrimSpace(r.Getenv("CMUX_WORKSPACE_ID"))
+		wsID := resolveCMUXWorkspaceRef(r, rawEnvWS)
 		tabTitle := t.SidebarTabTitle(agent)
 		if wsID != "" {
 			_, _ = r.Run("cmux", "rename-workspace", "--workspace", wsID, tabTitle)
-		} else {
-			_, _ = r.Run("cmux", "rename-workspace", tabTitle)
-		}
-
-		if len(entry.WorkspaceIDs) == 0 {
-			// 1st session for this topic group: create/initialize the collapsible sidebar workspace-group
-			if wsID != "" {
-				_, _ = r.Run("cmux", "workspace-group", "create", "--name", groupID, "--from", wsID)
-				entry.AnchorID = wsID
+			existingGrp := findCMUXTopicGroup(r, groupID)
+			if existingGrp == nil && len(entry.WorkspaceIDs) == 0 {
+				// 1st session for this topic group: create/initialize the collapsible sidebar workspace-group
+				grpOut, _ := r.Run("cmux", "workspace-group", "create", "--name", groupID, "--from", wsID, "--idempotency-key", "watcher:"+groupID, "--json")
+				if grpRef := parseCMUXGroupRef(grpOut); grpRef != "" {
+					entry.AnchorID = grpRef
+				} else {
+					entry.AnchorID = wsID
+				}
 			} else {
-				_, _ = r.Run("cmux", "workspace-group", "create", "--name", groupID, "--cwd", rootDir)
-			}
-		} else {
-			// 2nd+ session for this topic (or subtopic): attach/group under existing topic workspace-group!
-			if wsID != "" {
-				if _, err := r.Run("cmux", "workspace-group", "add", "--group", groupID, "--workspace", wsID); err != nil {
-					fromArg := strings.Join(append(entry.WorkspaceIDs, wsID), ",")
-					_, _ = r.Run("cmux", "workspace-group", "create", "--name", groupID, "--from", fromArg)
+				// 2nd+ session for this topic (or subtopic): attach/group under existing topic workspace-group!
+				alreadyInGrp := existingGrp != nil && (existingGrp.AnchorWorkspaceRef == wsID || contains(existingGrp.MemberWorkspaceRefs, wsID))
+				if !alreadyInGrp {
+					targetGrp := groupID
+					if existingGrp != nil && existingGrp.EffectiveRef() != "" {
+						targetGrp = existingGrp.EffectiveRef()
+					}
+					if _, err := r.Run("cmux", "workspace-group", "add", "--group", targetGrp, "--workspace", wsID); err != nil {
+						fromArg := strings.Join(append(entry.WorkspaceIDs, wsID), ",")
+						_, _ = r.Run("cmux", "workspace-group", "create", "--name", groupID, "--from", fromArg, "--idempotency-key", "watcher:"+groupID, "--json")
+					}
+				}
+				if existingGrp != nil && existingGrp.EffectiveRef() != "" {
+					entry.AnchorID = existingGrp.EffectiveRef()
 				}
 			}
-		}
-		if wsID != "" && !contains(entry.WorkspaceIDs, wsID) {
-			entry.WorkspaceIDs = append(entry.WorkspaceIDs, wsID)
+			if !contains(entry.WorkspaceIDs, wsID) {
+				entry.WorkspaceIDs = append(entry.WorkspaceIDs, wsID)
+			}
 		}
 
 	case KindWMUX:
@@ -488,19 +522,55 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 	switch kind {
 	case KindCMUX:
 		tabTitle := t.SidebarTabTitle(agent)
-		if !cmuxTopicGroupExists(r, rootDir, groupID) {
-			_, _ = r.Run("cmux", "workspace-group", "create", "--name", groupID, "--cwd", rootDir)
-		}
-		// Spawn directly inside the topic's collapsible workspace-group
-		out, err := r.Run("cmux", "workspace-group", "new-workspace", groupID, "--name", tabTitle, "--cwd", rootDir, "--command", watcherCmd)
+		existingGrp := findCMUXTopicGroup(r, groupID)
+
+		// Create the workspace first with its real title, cwd, and command
+		out, err := r.Run("cmux", "new-workspace", "--name", tabTitle, "--cwd", rootDir, "--command", watcherCmd, "--json")
 		if err != nil {
-			if out2, err2 := r.Run("cmux", "new-workspace", "--group", groupID, "--title", tabTitle, "--cwd", rootDir, "--command", watcherCmd); err2 != nil {
-				return kind, fmt.Errorf("cmux new-workspace failed: %v (%s)", err, strings.TrimSpace(string(out)))
-			} else {
-				out = out2
+			return kind, fmt.Errorf("cmux new-workspace failed: %v (%s)", err, strings.TrimSpace(string(out)))
+		}
+
+		newWSID := resolveCMUXWorkspaceRef(r, parseCMUXWorkspaceID(out))
+		if newWSID == "" {
+			if wsListOut, listErr := r.Run("cmux", "list-workspaces", "--json"); listErr == nil && len(wsListOut) > 0 {
+				for _, w := range parseCMUXWorkspaces(wsListOut) {
+					ref := w.EffectiveRef()
+					if ref != "" && strings.EqualFold(w.EffectiveLabel(), tabTitle) && !contains(entry.WorkspaceIDs, ref) {
+						newWSID = ref
+						break
+					}
+				}
 			}
 		}
-		newWSID := parseCMUXWorkspaceID(out)
+
+		if existingGrp == nil {
+			// 1st session for this topic group: create group anchored on the new workspace (no generated empty anchor)
+			var grpOut []byte
+			if newWSID != "" {
+				grpOut, _ = r.Run("cmux", "workspace-group", "create", "--name", groupID, "--from", newWSID, "--idempotency-key", "watcher:"+groupID, "--json")
+			} else {
+				grpOut, _ = r.Run("cmux", "workspace-group", "create", "--name", groupID, "--cwd", rootDir, "--idempotency-key", "watcher:"+groupID, "--json")
+			}
+			if grpRef := parseCMUXGroupRef(grpOut); grpRef != "" {
+				entry.AnchorID = grpRef
+			} else if newWSID != "" {
+				entry.AnchorID = newWSID
+			}
+		} else {
+			// 2nd+ session in same topic or subtopic: nest inside existing workspace_group:<id>
+			targetGrp := existingGrp.EffectiveRef()
+			if targetGrp == "" {
+				targetGrp = groupID
+			}
+			entry.AnchorID = targetGrp
+			if newWSID != "" {
+				if _, addErr := r.Run("cmux", "workspace-group", "add", "--group", targetGrp, "--workspace", newWSID); addErr != nil {
+					fromArg := strings.Join(append(entry.WorkspaceIDs, newWSID), ",")
+					_, _ = r.Run("cmux", "workspace-group", "create", "--name", groupID, "--from", fromArg, "--idempotency-key", "watcher:"+groupID, "--json")
+				}
+			}
+		}
+
 		if newWSID != "" {
 			_, _ = r.Run("cmux", "select-workspace", "--workspace", newWSID)
 			if !contains(entry.WorkspaceIDs, newWSID) {
@@ -911,59 +981,248 @@ func cleanupTransientWMUXWorkspace(r CommandRunner, wmuxBin, targetWSID string) 
 	}
 }
 
-func currentCMUXWorkspaceID(r CommandRunner) string {
-	if id := strings.TrimSpace(r.Getenv("CMUX_WORKSPACE_ID")); id != "" {
-		return id
+var (
+	reCMUXWorkspaceRef = regexp.MustCompile(`workspace:[A-Za-z0-9_-]+`)
+	reCMUXGroupRef     = regexp.MustCompile(`workspace_group:[A-Za-z0-9_-]+`)
+)
+
+func extractJSONBytes(raw []byte) []byte {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil
 	}
-	out, err := r.Run("cmux", "current-workspace", "--json")
-	if err == nil && len(out) > 0 {
-		if id := parseCMUXWorkspaceID(out); id != "" {
-			return id
+	if (trimmed[0] == '{' || trimmed[0] == '[') && json.Valid(trimmed) {
+		return trimmed
+	}
+	for i := 0; i < len(trimmed); i++ {
+		if (trimmed[i] == '{' || trimmed[i] == '[') && (i == 0 || trimmed[i-1] == '\n' || trimmed[i-1] == '\r') {
+			cand := bytes.TrimSpace(trimmed[i:])
+			if json.Valid(cand) {
+				return cand
+			}
 		}
 	}
-	return ""
+	for i := 0; i < len(trimmed); i++ {
+		if trimmed[i] == '{' || trimmed[i] == '[' {
+			cand := bytes.TrimSpace(trimmed[i:])
+			if json.Valid(cand) {
+				return cand
+			}
+		}
+	}
+	return nil
+}
+
+type cmuxWorkspaceItem struct {
+	ID          string `json:"id"`
+	Ref         string `json:"ref"`
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	CustomTitle string `json:"custom_title"`
+	Selected    bool   `json:"selected"`
+}
+
+func (w cmuxWorkspaceItem) EffectiveRef() string {
+	if w.Ref != "" {
+		return w.Ref
+	}
+	return w.ID
+}
+
+func (w cmuxWorkspaceItem) EffectiveLabel() string {
+	if w.CustomTitle != "" {
+		return w.CustomTitle
+	}
+	if w.Name != "" {
+		return w.Name
+	}
+	return w.Title
+}
+
+func parseCMUXWorkspaces(raw []byte) []cmuxWorkspaceItem {
+	data := extractJSONBytes(raw)
+	if len(data) == 0 {
+		return nil
+	}
+	if data[0] == '[' {
+		var list []cmuxWorkspaceItem
+		if json.Unmarshal(data, &list) == nil {
+			return list
+		}
+		return nil
+	}
+	var wrapped struct {
+		Workspaces []cmuxWorkspaceItem `json:"workspaces"`
+	}
+	if json.Unmarshal(data, &wrapped) == nil {
+		return wrapped.Workspaces
+	}
+	return nil
+}
+
+type cmuxGroupItem struct {
+	ID                  string   `json:"id"`
+	Ref                 string   `json:"ref"`
+	Name                string   `json:"name"`
+	AnchorWorkspaceRef  string   `json:"anchor_workspace_ref"`
+	MemberCount         int      `json:"member_count"`
+	MemberWorkspaceRefs []string `json:"member_workspace_refs"`
+}
+
+func (g cmuxGroupItem) EffectiveRef() string {
+	if g.Ref != "" {
+		return g.Ref
+	}
+	if g.ID != "" {
+		return g.ID
+	}
+	return g.Name
+}
+
+func parseCMUXGroups(raw []byte) []cmuxGroupItem {
+	data := extractJSONBytes(raw)
+	if len(data) == 0 {
+		return nil
+	}
+	if data[0] == '[' {
+		var list []cmuxGroupItem
+		if json.Unmarshal(data, &list) == nil {
+			return list
+		}
+		return nil
+	}
+	var wrapped struct {
+		Groups []cmuxGroupItem `json:"groups"`
+	}
+	if json.Unmarshal(data, &wrapped) == nil {
+		return wrapped.Groups
+	}
+	return nil
+}
+
+func findCMUXTopicGroup(r CommandRunner, groupID string) *cmuxGroupItem {
+	if groupID == "" {
+		return nil
+	}
+	out, err := r.Run("cmux", "workspace-group", "list", "--json")
+	if err != nil || len(out) == 0 {
+		return nil
+	}
+	groups := parseCMUXGroups(out)
+	for i := range groups {
+		if strings.EqualFold(groups[i].Name, groupID) || strings.EqualFold(groups[i].Ref, groupID) || strings.EqualFold(groups[i].ID, groupID) {
+			return &groups[i]
+		}
+	}
+	return nil
+}
+
+func resolveCMUXWorkspaceRef(r CommandRunner, idOrRef string) string {
+	if idOrRef == "" || strings.HasPrefix(idOrRef, "workspace:") {
+		return idOrRef
+	}
+	out, err := r.Run("cmux", "list-workspaces", "--json")
+	if err != nil || len(out) == 0 {
+		return idOrRef
+	}
+	for _, w := range parseCMUXWorkspaces(out) {
+		if strings.EqualFold(w.ID, idOrRef) && w.Ref != "" {
+			return w.Ref
+		}
+	}
+	return idOrRef
+}
+
+func parseCMUXJSONMap(out []byte) map[string]any {
+	data := extractJSONBytes(out)
+	if len(data) == 0 || data[0] != '{' {
+		return nil
+	}
+	var m map[string]any
+	if json.Unmarshal(data, &m) != nil {
+		return nil
+	}
+	if res, ok := m["result"].(map[string]any); ok {
+		return res
+	}
+	return m
 }
 
 func parseCMUXWorkspaceID(out []byte) string {
-	var payload struct {
-		ID        string `json:"id"`
-		Workspace string `json:"workspace"`
-	}
-	if json.Unmarshal(out, &payload) == nil {
-		if payload.ID != "" {
-			return payload.ID
+	if m := parseCMUXJSONMap(out); m != nil {
+		if s := firstNonEmptyString(m, "workspace_ref"); s != "" {
+			return s
 		}
-		if payload.Workspace != "" {
-			return payload.Workspace
-		}
-	}
-	return ""
-}
-
-func cmuxTopicGroupExists(r CommandRunner, rootDir, groupID string) bool {
-	ledger := LoadLedger(rootDir)
-	if entry, exists := ledger.Groups[groupID]; exists && len(entry.WorkspaceIDs) > 0 {
-		return true
-	}
-	out, err := r.Run("cmux", "workspace-group", "list", "--json")
-	if err == nil && len(out) > 0 {
-		var groups []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		}
-		if json.Unmarshal(out, &groups) == nil {
-			for _, g := range groups {
-				if strings.EqualFold(g.Name, groupID) || strings.EqualFold(g.ID, groupID) {
-					return true
+		if wsVal, ok := m["workspace"]; ok {
+			switch v := wsVal.(type) {
+			case string:
+				if v != "" {
+					return v
+				}
+			case map[string]any:
+				if s := firstNonEmptyString(v, "ref", "workspace_ref", "id"); s != "" {
+					return s
 				}
 			}
 		}
+		if ref, ok := m["ref"].(string); ok && ref != "" &&
+			!strings.HasPrefix(ref, "workspace_group:") && !strings.HasPrefix(ref, "window:") {
+			return ref
+		}
+		if id, ok := m["id"].(string); ok && id != "" {
+			return id
+		}
+	}
+	return reCMUXWorkspaceRef.FindString(string(out))
+}
+
+func parseCMUXGroupRef(out []byte) string {
+	if m := parseCMUXJSONMap(out); m != nil {
+		if s := firstNonEmptyString(m, "group_ref", "workspace_group_ref"); s != "" {
+			return s
+		}
+		for _, k := range []string{"group", "workspace_group"} {
+			if sub, ok := m[k].(map[string]any); ok {
+				if s := firstNonEmptyString(sub, "ref", "group_ref", "workspace_group_ref", "id"); s != "" {
+					return s
+				}
+			}
+		}
+		if ref, ok := m["ref"].(string); ok && strings.HasPrefix(ref, "workspace_group:") {
+			return ref
+		}
+		if id, ok := m["id"].(string); ok && id != "" {
+			return id
+		}
+	}
+	return reCMUXGroupRef.FindString(string(out))
+}
+
+func cmuxIsReachable(r CommandRunner) bool {
+	if _, isOS := r.(osCommandRunner); isOS {
+		out, err := r.Run("cmux", "list-workspaces", "--json")
+		return err == nil && len(extractJSONBytes(out)) > 0
+	}
+	return true
+}
+
+func cmuxTopicGroupExists(r CommandRunner, rootDir, groupID string) bool {
+	if findCMUXTopicGroup(r, groupID) != nil {
+		return true
+	}
+	ledger := LoadLedger(rootDir)
+	if entry, exists := ledger.Groups[groupID]; exists && len(entry.WorkspaceIDs) > 0 {
+		return true
 	}
 	return false
 }
 
 func cleanupTransientCMUXWorkspace(r CommandRunner, targetWSID string) {
-	currWS := strings.TrimSpace(r.Getenv("CMUX_WORKSPACE_ID"))
+	rawEnvWS := strings.TrimSpace(r.Getenv("CMUX_WORKSPACE_ID"))
+	if rawEnvWS == "" {
+		return
+	}
+	currWS := resolveCMUXWorkspaceRef(r, rawEnvWS)
 	if currWS == "" || currWS == targetWSID {
 		return
 	}
@@ -971,21 +1230,15 @@ func cleanupTransientCMUXWorkspace(r CommandRunner, targetWSID string) {
 	if err != nil || len(out) == 0 {
 		return
 	}
-	var list []struct {
-		ID    string `json:"id"`
-		Name  string `json:"name"`
-		Title string `json:"title"`
-	}
-	if json.Unmarshal(out, &list) != nil {
-		return
-	}
-	for _, item := range list {
-		label := item.Name
-		if label == "" {
-			label = item.Title
-		}
-		if item.ID == currWS && (strings.HasPrefix(label, "Workspace ") || strings.EqualFold(label, "Terminal") || strings.EqualFold(label, "zsh") || strings.EqualFold(label, "bash")) {
-			_, _ = r.Run("cmux", "close-workspace", "--workspace", currWS)
+	for _, item := range parseCMUXWorkspaces(out) {
+		ref := item.EffectiveRef()
+		label := item.EffectiveLabel()
+		if (ref == currWS || item.ID == rawEnvWS) && (strings.HasPrefix(label, "Workspace ") || strings.EqualFold(label, "Terminal") || strings.EqualFold(label, "zsh") || strings.EqualFold(label, "bash")) {
+			closeTarget := ref
+			if closeTarget == "" {
+				closeTarget = currWS
+			}
+			_, _ = r.Run("cmux", "close-workspace", "--workspace", closeTarget)
 			return
 		}
 	}

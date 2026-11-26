@@ -329,6 +329,7 @@ done
 cat > "$LOCAL_BIN/cmux-status" <<'EOF'
 #!/usr/bin/env bash
 export CMUX_SOCKET_MODE=allowAll
+export CMUX_QUIET=1
 export PATH="$HOME/.local/bin:/Applications/cmux.app/Contents/Resources/bin:/opt/homebrew/bin:$PATH"
 echo "=== cmux workspaces ==="
 cmux list-workspaces --json 2>&1 || true
@@ -360,6 +361,7 @@ if [ ! -f "$HOME/.zshenv" ] || ! grep -qF "$ZSHENV_MARKER" "$HOME/.zshenv"; then
 
 $ZSHENV_MARKER
 export CMUX_SOCKET_MODE=allowAll
+export CMUX_QUIET=1
 export PATH="$HOME/.local/bin:$HOME/.local/bin/watcher-shims:/Applications/cmux.app/Contents/Resources/bin:$BREW_PREFIX/bin:\$PATH"
 # <<< watcher-macos-lab <<<
 EOF
@@ -371,6 +373,7 @@ if [ ! -f "$HOME/.zshrc" ] || ! grep -qF "$ZSHRC_MARKER" "$HOME/.zshrc"; then
 
 $ZSHRC_MARKER
 export CMUX_SOCKET_MODE=allowAll
+export CMUX_QUIET=1
 export PATH="$HOME/.local/bin:$HOME/.local/bin/watcher-shims:/Applications/cmux.app/Contents/Resources/bin:$BREW_PREFIX/bin:\$PATH"
 cd "$HOME/watcher-macos-lab" 2>/dev/null || true
 EOF

@@ -72,6 +72,28 @@ Everything lives in a single navigable tree. You don't need to memorize complex 
 
 ---
 
+## 🧩 Best Pairing Terminal Multiplexers (Automatic Topic Grouping)
+
+Watcher follows a **1-Primary-Multiplexer-Per-OS** architecture ([ADR-009](SPEC.md)). Whenever you launch multiple AI sessions for the same topic—or branch into a `↳ subtopic`—Watcher automatically groups those tabs under the parent topic in your multiplexer sidebar and switches focus to them:
+
+| OS | Recommended Pairing | How Watcher Integrates |
+| :--- | :--- | :--- |
+| **macOS** | [**`cmux`**](https://github.com/manaflow-ai/cmux) | Groups root topics & `↳ subtopics` into collapsible `workspace-group` sections via Unix socket IPC |
+| **Windows** | **`wmux`** | Creates per-topic sidebar Workspaces with per-session Surfaces (tabs) and Win32 cross-window focus |
+| **Linux / WSL2** | [**`Herdr`**](https://github.com/herdrdev/herdr) | Groups per-topic `spaces`, grouped tab bars, and live agent monitoring |
+| **Linux / macOS / POSIX** | **`tmux`** (and **`Zellij`**) | Dedicated `=<topic>` sessions with grouped windows and sub-5ms `watcher statusline` |
+
+### Windows — `wmux` (Topic Workspaces & Live Statusline)
+![Watcher paired with wmux on Windows](assets/screenshot-wmux.png)
+
+### Linux / WSL2 — `Herdr` (Grouped Topic Spaces, Tabs & Agent Monitor)
+![Watcher paired with Herdr on Linux/WSL2](assets/screenshot-herdr.png)
+
+### Linux / WSL2 — `tmux` (Per-Topic Session Windows & Sub-5ms Statusline)
+![Watcher paired with tmux on Linux/WSL2](assets/screenshot-tmux.png)
+
+---
+
 ## 🔄 How the Zero-Diff Steering Loop Works
 
 ```mermaid
@@ -97,7 +119,7 @@ flowchart LR
 ```
 
 ### Live Statusline Hints Inside `agy` & `claude`
-When you run `watcher install --global` (or launch an agent from Watcher), Watcher wires a live telemetry status bar directly into **Antigravity CLI (`agy`)** and **Claude Code (`claude`)**:
+When you run `watcher install --global`, Watcher wires a live telemetry status bar directly into **Antigravity CLI (`agy`)** and **Claude Code (`claude`)**:
 ```text
 ╰>·_╯ WATCHER │ 📌 auth-system (Authentication Overhaul) │ ⚡ 2 chk │ 💡 Say "checkpoint" to save progress • "subtopic <name>" to branch
 ```

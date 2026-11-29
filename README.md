@@ -5,7 +5,9 @@
 **Stop hoarding 20 terminal tabs out of fear of losing a session—or burning tokens to context rot.**  
 A keyboard-first **context & session management** cockpit that organizes every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base—with automatic topic tab grouping in **`cmux`**, **`wmux`**, **`Herdr`**, **`tmux`**, and **`Zellij`**.
 
-![Watcher PowerShell Demo](assets/powershell-watcher.gif)
+| Plain Terminal (PowerShell) | Automatic Topic Grouping (`wmux`) |
+| :---: | :---: |
+| ![Watcher PowerShell Demo](assets/powershell-watcher.gif) | ![Watcher wmux Demo](assets/wmux-watcher.gif) |
 
 ---
 

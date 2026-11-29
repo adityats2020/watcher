@@ -6,7 +6,7 @@
 A keyboard-first **context & session management** cockpit for AI coding CLIs, with zero-diff topic switching and automatic tab grouping.
 
 - **Agents:** Claude Code · Antigravity (`agy`) · Gemini CLI · OpenAI Codex · GitHub Copilot
-- **Multiplexers:** `wmux` · `cmux` · `Herdr` · `tmux` · `Zellij`
+- **Multiplexers:** `wmux` · `cmux` · `Herdr` · `tmux`
 
 | Plain Terminal (PowerShell) | Automatic Topic Grouping (`wmux`) |
 | :---: | :---: |

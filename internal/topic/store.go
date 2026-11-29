@@ -266,7 +266,7 @@ func CreateTopic(rootDir, nameOrSlug, title string, tags []string, parentID stri
 - Define primary objectives for this topic.
 
 ## 2. Architectural Decisions (MADR)
-<!-- Document key technical choices using MADR style: Context, Decision, Consequences -->
+<!-- Document key technical choices using MADR style: Status (accepted/superseded), Date, Context, Decision, Consequences -->
 
 ## 3. Current State & Discoveries
 - [ ] Initial scoping and environment setup.

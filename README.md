@@ -1,9 +1,12 @@
-![Watcher Hero Banner](assets/hero-banner.png)
+![Watcher Hero Banner](assets/hero-banner.svg)
 
 [![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-10B981?style=flat-square)](LICENSE)
 
-**Stop hoarding 20 terminal tabs out of fear of losing a session—or burning tokens to context rot.**  
-A keyboard-first **context & session management** cockpit that organizes every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base—with automatic topic tab grouping in **`cmux`**, **`wmux`**, **`Herdr`**, **`tmux`**, and **`Zellij`**.
+**Stop hoarding 20 terminal tabs—or burning tokens to context rot.**  
+A keyboard-first **context & session management** cockpit for AI coding CLIs, with zero-diff topic switching and automatic tab grouping.
+
+- **Agents:** Claude Code · Antigravity (`agy`) · Gemini CLI · OpenAI Codex · GitHub Copilot
+- **Multiplexers:** `wmux` · `cmux` · `Herdr` · `tmux` · `Zellij`
 
 | Plain Terminal (PowerShell) | Automatic Topic Grouping (`wmux`) |
 | :---: | :---: |

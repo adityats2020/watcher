@@ -5,7 +5,7 @@
 **Stop hoarding 20 terminal tabs out of fear of losing a session—or burning tokens to context rot.**  
 A keyboard-first **context & session management** cockpit that organizes every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
 
-<!-- TODO: Paste your 25s demo video URL (drag-and-drop .mp4 into a GitHub issue/PR) or ![Watcher Demo](assets/demo.gif) here -->
+![Watcher PowerShell Demo](assets/powershell-watcher.gif)
 
 ---
 

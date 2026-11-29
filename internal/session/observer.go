@@ -59,22 +59,29 @@ func FindRecentTranscripts(projectDir string) ([]string, error) {
 	return transcripts, nil
 }
 
-// DetectStraySessions identifies transcripts that are not logged in any topic's sessions.jsonl.
+// DetectStraySessions identifies transcripts that are not logged in any topic's or subtopic's sessions.jsonl.
 func DetectStraySessions(rootDir string) ([]string, error) {
 	allTranscripts, err := FindRecentTranscripts(rootDir)
 	if err != nil || len(allTranscripts) == 0 {
 		return nil, nil
 	}
 
-	// Read registered session IDs across all topics
+	// Read registered session IDs, native conversation IDs, and transcript paths across all topics & subtopics
 	registered := make(map[string]bool)
-	topicsDir := filepath.Join(rootDir, ".watcher", "topics")
-	entries, _ := os.ReadDir(topicsDir)
-	for _, entry := range entries {
-		if entry.IsDir() {
-			records, _ := ListSessions(rootDir, entry.Name())
-			for _, r := range records {
+	for _, ref := range allTopicSessionRefs(rootDir) {
+		records, err := readSessionsFromFile(ref.FilePath)
+		if err != nil {
+			continue
+		}
+		for _, r := range records {
+			if r.SessionID != "" {
 				registered[r.SessionID] = true
+			}
+			if nativeID := r.NativeConversationID(); nativeID != "" {
+				registered[nativeID] = true
+			}
+			if normPath := normalizeTranscriptPath(r.TranscriptPath); normPath != "" {
+				registered[normPath] = true
 			}
 		}
 	}
@@ -83,10 +90,14 @@ func DetectStraySessions(rootDir string) ([]string, error) {
 	for _, tPath := range allTranscripts {
 		base := filepath.Base(tPath)
 		sessID := strings.TrimSuffix(base, ".jsonl")
-		if !registered[sessID] {
+		normPath := normalizeTranscriptPath(tPath)
+		if !registered[sessID] && !registered[normPath] {
 			strays = append(strays, tPath)
 		}
 	}
 
+	if len(strays) == 0 {
+		return nil, nil
+	}
 	return strays, fmt.Errorf("found %d stray session(s)", len(strays))
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -17,20 +18,41 @@ var (
 	checkpointRegex  = regexp.MustCompile(`(?m)^\|\s*` + "`" + `?([a-zA-Z0-9_-]+)` + "`" + `?\s*\|\s*([^|]+)\s*\|\s*([^|]+)\s*\|\s*([^|]+)\s*\|$`)
 )
 
+func samePath(a, b string) bool {
+	ca, cb := filepath.Clean(a), filepath.Clean(b)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(ca, cb)
+	}
+	return ca == cb
+}
+
 // FindWatcherRoot searches upward from startDir for a .watcher directory.
 func FindWatcherRoot(startDir string) (string, error) {
 	curr, err := filepath.Abs(startDir)
 	if err != nil {
 		return "", err
 	}
+	startAbs := curr
+
+	homeAbs := ""
+	if homeDir, hErr := os.UserHomeDir(); hErr == nil && homeDir != "" {
+		if absH, absErr := filepath.Abs(homeDir); absErr == nil {
+			homeAbs = absH
+		}
+	}
 
 	for {
+		// Never escape upward out of an uninitialized subdirectory into ~/.watcher
+		if homeAbs != "" && samePath(curr, homeAbs) && !samePath(startAbs, homeAbs) {
+			return "", fmt.Errorf("no .watcher directory found in %s (stopped before $HOME)", startDir)
+		}
+
 		candidate := filepath.Join(curr, ".watcher")
 		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
 			return curr, nil
 		}
 
-		// Never cross a Git repository boundary (e.g. an uninitialized child repo must not inherit ~/.watcher)
+		// Never cross a Git repository boundary (e.g. an uninitialized child repo must not inherit parent .watcher)
 		if _, gitErr := os.Stat(filepath.Join(curr, ".git")); gitErr == nil {
 			return "", fmt.Errorf("no .watcher directory found in git repository %s", curr)
 		}
@@ -157,6 +179,25 @@ func ListTopics(rootDir string) ([]*Topic, error) {
 	return rootTopics, nil
 }
 
+// FindTopicByID searches all root topics and subtopics for the matching topic ID.
+func FindTopicByID(rootDir, id string) (*Topic, error) {
+	topics, err := ListTopics(rootDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, top := range topics {
+		if top.ID == id {
+			return top, nil
+		}
+		for _, sub := range top.Subtopics {
+			if sub.ID == id {
+				return sub, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("topic '%s' not found", id)
+}
+
 // CreateTopic scaffolds a new topic or subtopic on disk.
 // The nameOrSlug parameter can be any human-friendly topic name (e.g. "OAuth 2.0 PKCE Flow" or "auth-system").
 // The unique filesystem slug ID is automatically generated. If title is empty, it defaults to nameOrSlug.
@@ -274,18 +315,31 @@ func SaveTopic(t *Topic) error {
 	buf.WriteString("---\n")
 	buf.WriteString(t.BodyMarkdown)
 
-	tmpFile := t.FilePath + ".tmp"
+	tmpFile := fmt.Sprintf("%s.%d.%d.tmp", t.FilePath, os.Getpid(), time.Now().UnixNano())
 	if err := os.WriteFile(tmpFile, buf.Bytes(), 0644); err != nil {
-		return fmt.Errorf("writing temp topic file: %w", err)
+		// Fallback for agent sandboxes that block creating new .tmp files but allow overwriting existing topic.md
+		if directErr := os.WriteFile(t.FilePath, buf.Bytes(), 0644); directErr == nil {
+			t.RawContent = buf.String()
+			return nil
+		} else {
+			return fmt.Errorf("writing topic file %s (if inside an AI sandbox, approve unsandboxed execution or run 'watcher checkpoint' in your terminal): %w", t.FilePath, directErr)
+		}
 	}
 
-	if err := os.Rename(tmpFile, t.FilePath); err != nil {
-		_ = os.Remove(tmpFile)
-		return fmt.Errorf("committing topic file: %w", err)
+	var renameErr error
+	for attempt := 0; attempt < 6; attempt++ {
+		if renameErr = os.Rename(tmpFile, t.FilePath); renameErr == nil {
+			t.RawContent = buf.String()
+			return nil
+		}
+		time.Sleep(15 * time.Millisecond)
 	}
-
-	t.RawContent = buf.String()
-	return nil
+	_ = os.Remove(tmpFile)
+	if directErr := os.WriteFile(t.FilePath, buf.Bytes(), 0644); directErr == nil {
+		t.RawContent = buf.String()
+		return nil
+	}
+	return fmt.Errorf("committing topic file: %w", renameErr)
 }
 
 // Slugify converts any free-form topic name into a clean, filesystem-safe slug.

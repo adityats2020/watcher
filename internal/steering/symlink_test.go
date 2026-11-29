@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/adityats2020/watcher/internal/session"
 	"github.com/adityats2020/watcher/internal/steering"
 	"github.com/adityats2020/watcher/internal/topic"
 )
@@ -265,5 +266,70 @@ func TestHomeRootSkipsRootSteeringFiles(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(projDir, rel)); err != nil {
 			t.Errorf("expected project steering file %s to exist: %v", rel, err)
 		}
+	}
+}
+
+func TestSessionScopedSwitchDoesNotLeakToGlobalOrOtherSessions(t *testing.T) {
+	tempDir := t.TempDir()
+	if err := steering.InitWatcherWorkspace(tempDir); err != nil {
+		t.Fatalf("InitWatcherWorkspace: %v", err)
+	}
+
+	topA, err := topic.CreateTopic(tempDir, "topic-a", "Topic Alpha", nil, "")
+	if err != nil {
+		t.Fatalf("CreateTopic A: %v", err)
+	}
+	topB, err := topic.CreateTopic(tempDir, "topic-b", "Topic Beta", nil, "")
+	if err != nil {
+		t.Fatalf("CreateTopic B: %v", err)
+	}
+
+	if err := steering.SetActiveTopic(tempDir, topA); err != nil {
+		t.Fatalf("SetActiveTopic A: %v", err)
+	}
+
+	_ = session.SaveSessionBinding(tempDir, session.SessionBinding{
+		RootSessionID: "sess-1",
+		SessionID:     "sess-1",
+		TopicID:       topA.ID,
+		TopicPath:     topA.FilePath,
+		Agent:         "claude",
+		PID:           os.Getpid(),
+	})
+	_ = session.SaveSessionBinding(tempDir, session.SessionBinding{
+		RootSessionID: "sess-2",
+		SessionID:     "sess-2",
+		TopicID:       topA.ID,
+		TopicPath:     topA.FilePath,
+		Agent:         "claude",
+		PID:           os.Getpid(),
+	})
+
+	// Switch ONLY sess-1 to topic-b
+	if _, err := session.SwitchSessionBinding(tempDir, "sess-1", topB.ID, topB.FilePath); err != nil {
+		t.Fatalf("SwitchSessionBinding: %v", err)
+	}
+
+	// sess-1 now sees topic-b even if WATCHER_TOPIC_PATH still points to topic-a
+	t.Setenv("WATCHER_TOPIC_PATH", topA.FilePath)
+	t.Setenv("WATCHER_SESSION_ID", "sess-1")
+	got1, err := steering.GetActiveTopic(tempDir)
+	if err != nil || got1.ID != topB.ID {
+		t.Errorf("expected sess-1 to resolve to topic-b, got %v (err=%v)", got1, err)
+	}
+
+	// sess-2 still sees topic-a
+	t.Setenv("WATCHER_SESSION_ID", "sess-2")
+	got2, err := steering.GetActiveTopic(tempDir)
+	if err != nil || got2.ID != topA.ID {
+		t.Errorf("expected sess-2 to remain pinned on topic-a, got %v (err=%v)", got2, err)
+	}
+
+	// Unset session/topic env -> global .watcher/active still points to topic-a
+	t.Setenv("WATCHER_SESSION_ID", "")
+	t.Setenv("WATCHER_TOPIC_PATH", "")
+	gotGlobal, err := steering.GetActiveTopic(tempDir)
+	if err != nil || gotGlobal.ID != topA.ID {
+		t.Errorf("expected global .watcher/active to remain topic-a, got %v (err=%v)", gotGlobal, err)
 	}
 }

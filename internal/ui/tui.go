@@ -163,8 +163,21 @@ func (m *Model) refreshPreview() {
 
 	case ItemTypeSession:
 		if item.SessionRec != nil {
-			messages, _ := session.GetRecentMessages(m.RootDir, item.Topic.ID, item.SessionRec.SessionID, 8)
-			markdown := session.FormatSessionMarkdown(item.Topic.DisplayTitle(), item.SessionRec, messages)
+			recCopy := *item.SessionRec
+			if live := session.FindLiveSession(m.RootDir, recCopy.SessionID); live != nil {
+				env := live.MuxKind
+				if env == "" {
+					env = recCopy.MuxKind
+				}
+				if env == "" {
+					env = "terminal"
+				}
+				recCopy.MuxKind = fmt.Sprintf("● LIVE in `%s` (PID %d)", env, live.PID)
+			} else if recCopy.MuxKind != "" {
+				recCopy.MuxKind = fmt.Sprintf("`%s`", recCopy.MuxKind)
+			}
+			messages, _ := session.GetRecentMessages(m.RootDir, item.Topic.ID, recCopy.SessionID, 8)
+			markdown := session.FormatSessionMarkdown(item.Topic.DisplayTitle(), &recCopy, messages)
 
 			rendered, err := m.GlamourRender.Render(markdown)
 			if err != nil {
@@ -190,6 +203,22 @@ func (m *Model) refreshPreview() {
 
 	case ItemTypeArchivedGroup:
 		summary := fmt.Sprintf("# 🗄️ Archived Topics (%d)\n\nOlder or completed topics are grouped here to keep your main workspace uncluttered.\n\n- Press **`Enter`** or **`→`** to expand and browse archived topics.\n- Select any archived topic and press **`a`** to restore it to your main workspace tree.\n- You can still expand an archived topic to launch or resume an AI session at any time.", item.ArchivedCount)
+		if rendered, err := m.GlamourRender.Render(summary); err == nil {
+			m.Viewport.SetContent(rendered)
+		} else {
+			m.Viewport.SetContent(summary)
+		}
+
+	case ItemTypeUntaggedGroup:
+		summary := fmt.Sprintf("# 💬 Untagged Sessions (%d)\n\nThese AI sessions ran outside any Watcher topic (no `--topic` flag and no global `.watcher/active` default).\n\n- Press **`Enter`** or **`→`** to expand and inspect untagged transcripts.\n- To start a topic-scoped session, select a topic and choose **`🚀 Launch AI Session...`** (or run `watcher launch --topic <id> <agent>`).", item.ArchivedCount)
+		if rendered, err := m.GlamourRender.Render(summary); err == nil {
+			m.Viewport.SetContent(rendered)
+		} else {
+			m.Viewport.SetContent(summary)
+		}
+
+	case ItemTypeUntaggedSession:
+		summary := fmt.Sprintf("# 🕒 Untagged Session\n\n- **Transcript:** `%s`\n\nThis session was started outside Watcher without an active topic, so it remains untagged.", item.FilePath)
 		if rendered, err := m.GlamourRender.Render(summary); err == nil {
 			m.Viewport.SetContent(rendered)
 		} else {
@@ -297,7 +326,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 
-				_ = steering.SetActiveTopic(m.RootDir, newTop)
 				m.ExpandedMap[newTop.ID] = true
 				if parentID != "" {
 					m.ExpandedMap[parentID] = true
@@ -438,7 +466,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				} else if item != nil && item.Type == ItemTypeTopic && item.Topic != nil {
 					if !m.ExpandedMap[item.Topic.ID] {
 						m.ExpandedMap[item.Topic.ID] = true
-						_ = steering.SetActiveTopic(m.RootDir, item.Topic)
 						m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
 						m.adjustTreeScroll()
 						m.refreshPreview()
@@ -560,16 +587,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.adjustTreeScroll()
 				m.refreshPreview()
 
+			case ItemTypeUntaggedGroup:
+				m.ExpandedMap[UntaggedGroupKey] = !m.ExpandedMap[UntaggedGroupKey]
+				m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+				m.adjustTreeScroll()
+				m.refreshPreview()
+
 			case ItemTypeTopic:
 				// ENTER on a topic toggles expansion to reveal subtopics, sessions, and files!
 				m.ExpandedMap[item.Topic.ID] = !m.ExpandedMap[item.Topic.ID]
-				_ = steering.SetActiveTopic(m.RootDir, item.Topic)
 				m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
 				m.refreshPreview()
 
 			case ItemTypeActionLaunch:
 				if item.Topic != nil {
-					_ = steering.SetActiveTopic(m.RootDir, item.Topic)
 					m.Launcher = modals.NewLauncherModal(item.Topic)
 					m.ShowLauncher = true
 				}
@@ -619,7 +650,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "s":
 			curr := m.selectedTopic()
 			if curr != nil {
-				_ = steering.SetActiveTopic(m.RootDir, curr)
 				m.Launcher = modals.NewLauncherModal(curr)
 				m.ShowLauncher = true
 			}
@@ -769,7 +799,12 @@ func (m *Model) launchAgent() tea.Cmd {
 		return nil
 	}
 
-	_ = steering.SetActiveTopic(m.RootDir, curr)
+	// When running inside a multiplexer where this topic lives in its own grouped tab,
+	// spawn the grouped tab and keep the Watcher TUI menu open in the launching pane.
+	if mux.ShouldRedirectToTopicGroup(m.RootDir, curr, nil, false) {
+		m.spawnGroupedTabFromModal()
+		return nil
+	}
 
 	m.ShowLauncher = false
 	m.Launcher.ErrorMsg = ""
@@ -795,7 +830,6 @@ func (m *Model) spawnGroupedTabFromModal() {
 	if curr == nil {
 		return
 	}
-	_ = steering.SetActiveTopic(m.RootDir, curr)
 	kind, err := mux.SpawnGroupedTab(m.RootDir, curr, selected.Command, nil, selected.Args...)
 	if err != nil {
 		m.Launcher.ErrorMsg = err.Error()
@@ -807,13 +841,24 @@ func (m *Model) spawnGroupedTabFromModal() {
 }
 
 func (m *Model) resumeSession(t *topic.Topic, rec *session.SessionRecord) tea.Cmd {
+	if rec != nil {
+		if live := session.FindLiveSession(m.RootDir, rec.SessionID); live != nil {
+			if live.MuxKind != "" {
+				if ok, msg := mux.FocusSession(mux.Kind(live.MuxKind), live.MuxWorkspaceID, live.MuxTabID, live.MuxPaneID, t.GroupID(), nil); ok {
+					m.ToastMsg = fmt.Sprintf("%s (PID %d)", msg, live.PID)
+					return nil
+				}
+			}
+			m.ToastMsg = fmt.Sprintf("Session is already running (PID %d) — switch to its terminal window instead of opening a duplicate", live.PID)
+			return nil
+		}
+	}
+
 	cmdName, args := session.BuildResumeCommandArgs(rec)
 	if _, err := exec.LookPath(cmdName); err != nil {
 		m.ToastMsg = fmt.Sprintf("Cannot resume: '%s' is not installed or not in PATH.", cmdName)
 		return nil
 	}
-
-	_ = steering.SetActiveTopic(m.RootDir, t)
 
 	m.PendingLaunch = &PendingLaunchInfo{
 		Topic: t,

@@ -361,6 +361,7 @@ if [ ! -f "$HOME/.zshenv" ] || ! grep -qF "$ZSHENV_MARKER" "$HOME/.zshenv"; then
 
 $ZSHENV_MARKER
 export CMUX_SOCKET_MODE=allowAll
+export WATCHER_MUX=cmux
 export CMUX_QUIET=1
 export PATH="$HOME/.local/bin:$HOME/.local/bin/watcher-shims:/Applications/cmux.app/Contents/Resources/bin:$BREW_PREFIX/bin:\$PATH"
 # <<< watcher-macos-lab <<<
@@ -373,6 +374,7 @@ if [ ! -f "$HOME/.zshrc" ] || ! grep -qF "$ZSHRC_MARKER" "$HOME/.zshrc"; then
 
 $ZSHRC_MARKER
 export CMUX_SOCKET_MODE=allowAll
+export WATCHER_MUX=cmux
 export CMUX_QUIET=1
 export PATH="$HOME/.local/bin:$HOME/.local/bin/watcher-shims:/Applications/cmux.app/Contents/Resources/bin:$BREW_PREFIX/bin:\$PATH"
 cd "$HOME/watcher-macos-lab" 2>/dev/null || true

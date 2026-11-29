@@ -23,11 +23,16 @@ const (
 	ItemTypeSession
 	ItemTypeFile
 	ItemTypeArchivedGroup
+	ItemTypeUntaggedGroup
+	ItemTypeUntaggedSession
 	ItemTypeActionNewRoot
 )
 
 // ArchivedGroupKey tracks the collapsed/expanded state of the 🗄️ Archived group in ExpandedMap.
 const ArchivedGroupKey = "__archived__"
+
+// UntaggedGroupKey tracks the collapsed/expanded state of the untagged sessions group in ExpandedMap.
+const UntaggedGroupKey = "__untagged__"
 
 // TreeItem represents a single visible line in the unified tree.
 type TreeItem struct {
@@ -41,6 +46,7 @@ type TreeItem struct {
 	Depth         int
 	Expanded      bool
 	LiveSessions  int
+	IsLiveSession bool
 	ArchivedCount int
 	InArchived    bool
 }
@@ -273,6 +279,37 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 		}
 	}
 
+	// Untagged / ad-hoc sessions (detected outside Watcher topics)
+	if strays, err := session.DetectStraySessions(rootDir); err == nil && len(strays) > 0 {
+		isUntaggedExpanded := expandedMap[UntaggedGroupKey]
+		items = append(items, TreeItem{
+			Type:          ItemTypeUntaggedGroup,
+			Depth:         0,
+			Expanded:      isUntaggedExpanded,
+			ArchivedCount: len(strays),
+			FileName:      fmt.Sprintf("💬 Untagged Sessions (%d)", len(strays)),
+		})
+		if isUntaggedExpanded {
+			for i := len(strays) - 1; i >= 0; i-- {
+				p := strays[i]
+				base := strings.TrimSuffix(filepath.Base(p), ".jsonl")
+				if len(base) > 12 {
+					base = base[:12]
+				}
+				ts := "untagged"
+				if info, statErr := os.Stat(p); statErr == nil {
+					ts = info.ModTime().Local().Format("Jan 02 15:04")
+				}
+				items = append(items, TreeItem{
+					Type:     ItemTypeUntaggedSession,
+					Depth:    1,
+					FilePath: p,
+					FileName: fmt.Sprintf("🕒 %s (untagged, %s)", ts, base),
+				})
+			}
+		}
+	}
+
 	// Bottom action to create a new root topic
 	items = append(items, TreeItem{
 		Type:     ItemTypeActionNewRoot,
@@ -286,19 +323,22 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 func appendTopicChildrenInTree(rootDir string, t *topic.Topic, depth int, inArchived bool, items []TreeItem) []TreeItem {
 	// Sessions from sessions.jsonl
 	records, _ := session.ListSessions(rootDir, t.ID)
+	liveMap := session.LiveSessionMap(rootDir)
 	for i := len(records) - 1; i >= 0; i-- {
 		rec := records[i]
 		turns := rec.Turns
 		if turns == 0 && len(rec.Messages) > 0 {
 			turns = len(rec.Messages)
 		}
+		_, isLive := liveMap[rec.SessionID]
 		items = append(items, TreeItem{
-			Type:       ItemTypeSession,
-			Topic:      t,
-			InArchived: inArchived,
-			SessionRec: &rec,
-			Depth:      depth,
-			FileName:   fmt.Sprintf("🕒 %s (%s, %d turns)", rec.StartedAt.Local().Format("Jan 02 15:04"), rec.Agent, turns),
+			Type:          ItemTypeSession,
+			Topic:         t,
+			InArchived:    inArchived,
+			SessionRec:    &rec,
+			Depth:         depth,
+			IsLiveSession: isLive,
+			FileName:      fmt.Sprintf("🕒 %s (%s, %d turns)", rec.StartedAt.Local().Format("Jan 02 15:04"), rec.Agent, turns),
 		})
 	}
 
@@ -396,7 +436,7 @@ func RenderTreeItem(item TreeItem, isSelected bool, width int) string {
 		}
 		return theme.UnselectedRowStyle.Render(" " + row + " ")
 
-	case ItemTypeArchivedGroup:
+	case ItemTypeArchivedGroup, ItemTypeUntaggedGroup:
 		arrow := "▶ "
 		if item.Expanded {
 			arrow = "▼ "
@@ -436,8 +476,11 @@ func RenderTreeItem(item TreeItem, isSelected bool, width int) string {
 	case ItemTypeActionNewSubtopic, ItemTypeActionNewRoot, ItemTypeActionArchive:
 		return renderLeafTreeItem(indent, item.FileName, lipgloss.NewStyle().Foreground(theme.SlateMuted), isSelected, width)
 
-	case ItemTypeSession:
+	case ItemTypeSession, ItemTypeUntaggedSession:
 		sessionStyle := lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Dark: "#94A3B8", Light: "#475569"})
+		if item.IsLiveSession {
+			return renderLiveSessionTreeItem(indent, item.FileName, sessionStyle, isSelected, width)
+		}
 		return renderLeafTreeItem(indent, item.FileName, sessionStyle, isSelected, width)
 
 	case ItemTypeFile:
@@ -469,4 +512,37 @@ func renderLeafTreeItem(indent, text string, style lipgloss.Style, isSelected bo
 		return theme.SelectedRowStyle.Render("❯" + label + strings.Repeat(" ", pad) + " ")
 	}
 	return style.Render(" " + label + " ")
+}
+
+func renderLiveSessionTreeItem(indent, text string, style lipgloss.Style, isSelected bool, width int) string {
+	liveText := "● LIVE"
+	if width < 32 {
+		liveText = "●"
+	}
+	right := lipgloss.NewStyle().Foreground(theme.MintActive).Bold(true).Render(liveText)
+	rightW := lipgloss.Width(right)
+
+	label := indent + "  " + text
+	maxLabelW := width - rightW - 3
+	if maxLabelW < 4 {
+		maxLabelW = 4
+	}
+	if lipgloss.Width(label) > maxLabelW {
+		runes := []rune(label)
+		for len(runes) > 1 && lipgloss.Width(string(runes)+"..") > maxLabelW {
+			runes = runes[:len(runes)-1]
+		}
+		label = string(runes) + ".."
+	}
+
+	space := width - lipgloss.Width(label) - rightW - 2
+	if space < 1 {
+		space = 1
+	}
+
+	if isSelected {
+		row := label + strings.Repeat(" ", space) + liveText
+		return theme.SelectedRowStyle.Render("❯" + row + " ")
+	}
+	return style.Render(" "+label+strings.Repeat(" ", space)) + right + style.Render(" ")
 }

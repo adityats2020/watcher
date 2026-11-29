@@ -86,7 +86,7 @@ func LoadLedger(rootDir string) *GroupLedger {
 	return ledger
 }
 
-// SaveLedger writes .watcher/mux_groups.json.
+// SaveLedger writes .watcher/mux_groups.json atomically.
 func SaveLedger(rootDir string, ledger *GroupLedger) error {
 	path := ledgerPath(rootDir)
 	_ = os.MkdirAll(filepath.Dir(path), 0755)
@@ -94,7 +94,20 @@ func SaveLedger(rootDir string, ledger *GroupLedger) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0644)
+	payload := append(data, '\n')
+	tmpPath := fmt.Sprintf("%s.%d.%d.tmp", path, os.Getpid(), time.Now().UnixNano())
+	if err := os.WriteFile(tmpPath, payload, 0644); err != nil {
+		return err
+	}
+	var renameErr error
+	for attempt := 0; attempt < 6; attempt++ {
+		if renameErr = os.Rename(tmpPath, path); renameErr == nil {
+			return nil
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	_ = os.Remove(tmpPath)
+	return renameErr
 }
 
 func resolveWatcherCLI(r CommandRunner) string {
@@ -144,47 +157,36 @@ func resolveHerdrBinary(r CommandRunner) (string, bool, bool) {
 	return "herdr", false, false
 }
 
-// Detect identifies whether the current terminal is running inside cmux, wmux, herdr, or tmux.
+// Detect identifies whether the current terminal is running inside an active
+// cmux, wmux, herdr, or tmux session (or explicitly opts in via WATCHER_MUX).
+// Plain external terminals with no mux env vars return KindNone so Watcher stays
+// in the terminal where the user started instead of hijacking into another app.
 func Detect(r CommandRunner) Kind {
 	if r == nil {
 		r = DefaultRunner
 	}
+	switch strings.ToLower(strings.TrimSpace(r.Getenv("WATCHER_MUX"))) {
+	case "cmux":
+		return KindCMUX
+	case "wmux":
+		return KindWMUX
+	case "herdr", "hc":
+		return KindHerdr
+	case "tmux":
+		return KindTMUX
+	}
+
+	if strings.TrimSpace(r.Getenv("TMUX")) != "" {
+		return KindTMUX
+	}
 	if r.Getenv("CMUX_WORKSPACE_ID") != "" || r.Getenv("CMUX_SOCKET") != "" || r.Getenv("CMUX_TUI_SOCKET") != "" {
 		return KindCMUX
 	}
-	if r.Getenv("WMUX_WORKSPACE_ID") != "" || r.Getenv("WMUX_PTY_ID") != "" || r.Getenv("WMUX_PANE_ID") != "" || r.Getenv("WMUX_SOCKET") != "" || r.Getenv("WMUX_REMOTE") != "" {
+	if r.Getenv("WMUX_WORKSPACE_ID") != "" || r.Getenv("WMUX_SURFACE_ID") != "" || r.Getenv("WMUX_PTY_ID") != "" || r.Getenv("WMUX_PANE_ID") != "" || r.Getenv("WMUX_SOCKET") != "" || r.Getenv("WMUX_REMOTE") != "" {
 		return KindWMUX
 	}
 	if r.Getenv("HERDR_ENV") != "" || r.Getenv("HERDR_WORKSPACE_ID") != "" || r.Getenv("HERDR_TAB_ID") != "" || r.Getenv("HERDR_PANE_ID") != "" || r.Getenv("HERDR_SOCKET_PATH") != "" || r.Getenv("HERDR_BIN_PATH") != "" || r.Getenv("HC_TERMINAL_ID") != "" || r.Getenv("HERDR_SESSION") != "" || r.Getenv("HERDR_SOCKET") != "" {
 		return KindHerdr
-	}
-	if r.Getenv("TMUX") != "" {
-		return KindTMUX
-	}
-	if _, err := r.LookPath("cmux"); err == nil {
-		return KindCMUX
-	}
-	if _, ok := resolveWMUXBinary(r); ok {
-		return KindWMUX
-	}
-	if herdrBin, isFullHerdr, ok := resolveHerdrBinary(r); ok {
-		if !isFullHerdr {
-			return KindHerdr
-		}
-		if _, isOS := r.(osCommandRunner); isOS {
-			if out, err := r.Run(herdrBin, "workspace", "list"); err == nil && len(strings.TrimSpace(string(out))) > 0 {
-				return KindHerdr
-			}
-		} else {
-			return KindHerdr
-		}
-	}
-	if _, err := r.LookPath("tmux"); err == nil {
-		// Even if $TMUX is not set in this shell (e.g., user opened a 2nd terminal tab on Linux
-		// outside tmux while a tmux server is already running), detect KindTMUX if a tmux server is active.
-		if out, err := r.Run("tmux", "list-sessions"); err == nil && len(strings.TrimSpace(string(out))) > 0 {
-			return KindTMUX
-		}
 	}
 	return KindNone
 }
@@ -416,6 +418,9 @@ func SyncCurrentTabToTopicGroup(rootDir string, t *topic.Topic, agent string, r 
 		wmuxBin, _ := resolveWMUXBinary(r)
 		ptyID := strings.TrimSpace(r.Getenv("WMUX_PTY_ID"))
 		wsID, activePty := findOrCreateWMUXTopicWorkspace(r, wmuxBin, groupID, false)
+		if wsID == "" {
+			wsID = strings.TrimSpace(r.Getenv("WMUX_WORKSPACE_ID"))
+		}
 		if ptyID == "" {
 			ptyID = activePty
 		}
@@ -533,7 +538,7 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 	entry.UpdatedAt = time.Now().UTC()
 
 	watcherBin := resolveWatcherCLI(r)
-	watcherCmd := fmt.Sprintf("%s launch %s --topic %s --in-grouped-tab", watcherBin, agent, t.ID)
+	watcherCmd := fmt.Sprintf("%s launch %s --topic %s --root \"%s\" --in-grouped-tab", watcherBin, agent, t.ID, strings.ReplaceAll(rootDir, "\"", "\\\""))
 	if len(extraArgs) > 0 {
 		watcherCmd += " " + strings.Join(extraArgs, " ")
 	}
@@ -598,7 +603,6 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 		} else {
 			entry.WorkspaceIDs = append(entry.WorkspaceIDs, fmt.Sprintf("%s-%d", t.ID, len(entry.WorkspaceIDs)+1))
 		}
-		cleanupTransientCMUXWorkspace(r, newWSID)
 		if _, isOS := r.(osCommandRunner); isOS && runtime.GOOS == "darwin" {
 			_ = exec.Command("osascript", "-e", "tell application \"cmux\" to activate").Run()
 		}
@@ -627,12 +631,11 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 		if targetPty != "" {
 			if _, isOS := r.(osCommandRunner); isOS {
 				// Allow newly spawned ConPTY shell in wmux to initialize before sending input
-				time.Sleep(350 * time.Millisecond)
+				time.Sleep(500 * time.Millisecond)
 			}
 			_, _ = r.Run(wmuxBin, "set-status", statusLabel, "--pane", targetPty)
 			shellCmd := fmt.Sprintf("cd '%s'; %s", strings.ReplaceAll(rootDir, "'", "''"), watcherCmd)
 			_, _ = r.Run(wmuxBin, "send", shellCmd, "--submit", "--to", targetPty)
-			cleanupTransientWMUXWorkspace(r, wmuxBin, wsID)
 		} else {
 			_, _ = r.Run(wmuxBin, "set-status", statusLabel)
 		}
@@ -714,7 +717,6 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 				if !contains(entry.WorkspaceIDs, recID) {
 					entry.WorkspaceIDs = append(entry.WorkspaceIDs, recID)
 				}
-				cleanupTransientHerdrWorkspace(r, herdrBin, existingWS.ID, ledger, list)
 			} else {
 				wsOut, wsErr := r.Run(herdrBin, "workspace", "create", "--cwd", rootDir, "--label", groupID, "--focus")
 				if wsErr != nil {
@@ -852,21 +854,6 @@ func focusAndCleanupTMUXSession(r CommandRunner, currSess, targetGroupID, newPan
 			_, _ = r.Run("wmctrl", "-a", targetGroupID)
 		}
 	}
-
-	isTransientName := strings.HasPrefix(currSess, "launchpad-") ||
-		strings.HasPrefix(currSess, "cockpit") ||
-		isDefaultNumericSessionName(currSess)
-	if !isTransientName {
-		return
-	}
-	// Only close the transient session if it had at most 1 window
-	if out, err := r.Run("tmux", "list-windows", "-t", currSess); err == nil {
-		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-		if len(lines) > 1 {
-			return
-		}
-	}
-	_, _ = r.Run("tmux", "kill-session", "-t", currSess)
 }
 
 func findOrCreateWMUXTopicWorkspace(r CommandRunner, wmuxBin, groupID string, createIfMissing bool) (wsID, activePty string) {
@@ -882,7 +869,7 @@ func findOrCreateWMUXTopicWorkspace(r CommandRunner, wmuxBin, groupID string, cr
 		}
 	}
 	if !createIfMissing {
-		return strings.TrimSpace(r.Getenv("WMUX_WORKSPACE_ID")), ""
+		return "", ""
 	}
 	createOut, err := r.Run(wmuxBin, "new-workspace", "--name", groupID, "--json")
 	if err == nil && len(createOut) > 0 {
@@ -1397,4 +1384,310 @@ func cleanupTransientHerdrWorkspace(r CommandRunner, herdrBin, targetWSID string
 			}
 		}
 	}
+}
+
+// FocusSession focuses an already-running session inside its host multiplexer
+// so resuming a live session switches to it rather than opening a duplicate.
+func FocusSession(kind Kind, workspaceID, tabID, paneID, topicGroupID string, r CommandRunner) (bool, string) {
+	if r == nil {
+		r = DefaultRunner
+	}
+
+	switch kind {
+	case KindWMUX:
+		wmuxBin, _ := resolveWMUXBinary(r)
+		focused := false
+		if workspaceID != "" {
+			if _, err := r.Run(wmuxBin, "focus-workspace", workspaceID); err == nil {
+				focused = true
+			}
+		}
+		if tabID != "" {
+			if _, err := r.Run(wmuxBin, "focus-surface", tabID); err == nil {
+				focused = true
+			}
+		}
+		if focused {
+			if _, isOS := r.(osCommandRunner); isOS && runtime.GOOS == "windows" {
+				bringAppWindowToFront(r, "wmux", topicGroupID)
+			}
+			return true, "Focused running session in wmux"
+		}
+
+	case KindCMUX:
+		if workspaceID != "" {
+			ref := resolveCMUXWorkspaceRef(r, workspaceID)
+			if _, err := r.Run("cmux", "select-workspace", "--workspace", ref); err == nil {
+				if _, isOS := r.(osCommandRunner); isOS && runtime.GOOS == "darwin" {
+					_ = exec.Command("osascript", "-e", "tell application \"cmux\" to activate").Run()
+				}
+				return true, "Focused running session in cmux"
+			}
+		}
+
+	case KindHerdr:
+		herdrBin, isFullHerdr, _ := resolveHerdrBinary(r)
+		if isFullHerdr {
+			focused := false
+			if workspaceID != "" {
+				if _, err := r.Run(herdrBin, "workspace", "focus", workspaceID); err == nil {
+					focused = true
+				}
+			}
+			if tabID != "" {
+				if _, err := r.Run(herdrBin, "tab", "focus", tabID); err == nil {
+					focused = true
+				}
+			}
+			if focused {
+				return true, "Focused running session in Herdr"
+			}
+		}
+
+	case KindTMUX:
+		if paneID != "" {
+			focused := false
+			if _, err := r.Run("tmux", "select-window", "-t", paneID); err == nil {
+				focused = true
+			}
+			if _, err := r.Run("tmux", "select-pane", "-t", paneID); err == nil {
+				focused = true
+			}
+			if r.Getenv("TMUX") != "" {
+				if _, err := r.Run("tmux", "switch-client", "-t", paneID); err == nil {
+					focused = true
+				}
+			}
+			if focused {
+				return true, "Focused running session in tmux"
+			}
+		}
+	}
+
+	return false, ""
+}
+
+// UpdateCurrentTabLabel updates the active tab/pane title or status badge inside the host multiplexer
+// after an in-session topic switch, without moving the live PTY across existing sidebar groups.
+func UpdateCurrentTabLabel(t *topic.Topic, agent string, r CommandRunner) Kind {
+	if r == nil {
+		r = DefaultRunner
+	}
+	if t == nil {
+		return KindNone
+	}
+	kind := Detect(r)
+	if kind == KindNone {
+		return KindNone
+	}
+
+	tabTitle := t.SidebarTabTitle(agent)
+	switch kind {
+	case KindTMUX:
+		winID := strings.TrimSpace(r.Getenv("TMUX_PANE"))
+		args := []string{"rename-window"}
+		if winID != "" {
+			args = append(args, "-t", winID)
+		}
+		args = append(args, tabTitle)
+		_, _ = r.Run("tmux", args...)
+
+	case KindWMUX:
+		wmuxBin, _ := resolveWMUXBinary(r)
+		ptyID := firstNonEmpty(r.Getenv("WMUX_PTY_ID"), r.Getenv("WMUX_PANE_ID"))
+		if ptyID != "" {
+			_, _ = r.Run(wmuxBin, "set-status", tabTitle, "--pane", ptyID)
+		} else {
+			_, _ = r.Run(wmuxBin, "set-status", tabTitle)
+		}
+
+	case KindCMUX:
+		rawEnvWS := strings.TrimSpace(r.Getenv("CMUX_WORKSPACE_ID"))
+		wsID := resolveCMUXWorkspaceRef(r, rawEnvWS)
+		if wsID != "" {
+			_, _ = r.Run("cmux", "rename-workspace", "--workspace", wsID, tabTitle)
+		}
+
+	case KindHerdr:
+		herdrBin, isFullHerdr, _ := resolveHerdrBinary(r)
+		if isFullHerdr {
+			if currTab := strings.TrimSpace(r.Getenv("HERDR_TAB_ID")); currTab != "" {
+				_, _ = r.Run(herdrBin, "tab", "rename", currTab, tabTitle)
+			}
+			if currPane := strings.TrimSpace(r.Getenv("HERDR_PANE_ID")); currPane != "" {
+				_, _ = r.Run(herdrBin, "pane", "rename", currPane, tabTitle)
+			}
+		}
+	}
+
+	return kind
+}
+
+// MoveCurrentTabToTopicGroup updates the tab label and moves the current tab/workspace into
+// target's sidebar group where the multiplexer supports live reparenting (tmux, cmux).
+// For multiplexers that cannot reparent a live PTY across workspaces (wmux, Herdr), it updates
+// the tab/pane label and returns moved=false with an explanatory message.
+func MoveCurrentTabToTopicGroup(rootDir string, target *topic.Topic, agent string, r CommandRunner) (Kind, bool, string) {
+	if r == nil {
+		r = DefaultRunner
+	}
+	if target == nil {
+		return KindNone, false, ""
+	}
+	kind := Detect(r)
+	if kind == KindNone {
+		return KindNone, false, ""
+	}
+
+	groupID := target.GroupID()
+	tabTitle := target.SidebarTabTitle(agent)
+	ledger := LoadLedger(rootDir)
+
+	removeFromOtherLedgers := func(id string) {
+		if id == "" {
+			return
+		}
+		for gID, e := range ledger.Groups {
+			if gID == groupID || e == nil {
+				continue
+			}
+			filtered := e.WorkspaceIDs[:0]
+			for _, existing := range e.WorkspaceIDs {
+				if existing != id {
+					filtered = append(filtered, existing)
+				}
+			}
+			e.WorkspaceIDs = filtered
+		}
+	}
+
+	ensureLedgerEntry := func(anchorID, memberID string) {
+		entry, exists := ledger.Groups[groupID]
+		if !exists || entry == nil {
+			entry = &TopicGroupEntry{
+				GroupID:      groupID,
+				MuxKind:      kind,
+				MuxGroupName: groupID,
+				WorkspaceIDs: []string{},
+			}
+			ledger.Groups[groupID] = entry
+		}
+		entry.MuxKind = kind
+		entry.UpdatedAt = time.Now().UTC()
+		if anchorID != "" {
+			entry.AnchorID = anchorID
+		}
+		if memberID != "" && !contains(entry.WorkspaceIDs, memberID) {
+			entry.WorkspaceIDs = append(entry.WorkspaceIDs, memberID)
+		}
+		_ = SaveLedger(rootDir, ledger)
+	}
+
+	switch kind {
+	case KindTMUX:
+		winID := strings.TrimSpace(r.Getenv("TMUX_PANE"))
+		renameArgs := []string{"rename-window"}
+		if winID != "" {
+			renameArgs = append(renameArgs, "-t", winID)
+		}
+		renameArgs = append(renameArgs, tabTitle)
+		_, _ = r.Run("tmux", renameArgs...)
+		_, _ = r.Run("tmux", "set-window-option", "@watcher_group", groupID)
+
+		currSess := currentTMUXSessionName(r)
+		if currSess != "" && strings.EqualFold(currSess, groupID) {
+			removeFromOtherLedgers(winID)
+			ensureLedgerEntry("", winID)
+			return KindTMUX, true, fmt.Sprintf("Updated window label in tmux group '%s'.", groupID)
+		}
+
+		if _, err := r.Run("tmux", "has-session", "-t", "="+groupID); err == nil {
+			moveArgs := []string{"move-window"}
+			if winID != "" {
+				moveArgs = append(moveArgs, "-s", winID)
+			}
+			moveArgs = append(moveArgs, "-t", "="+groupID+":")
+			if _, moveErr := r.Run("tmux", moveArgs...); moveErr == nil {
+				_, _ = r.Run("tmux", "switch-client", "-t", "="+groupID)
+				removeFromOtherLedgers(winID)
+				ensureLedgerEntry("", winID)
+				return KindTMUX, true, fmt.Sprintf("Moved this tmux window into session group '%s'.", groupID)
+			}
+		} else if currSess != "" {
+			winListOut, _ := r.Run("tmux", "list-windows", "-t", currSess)
+			nonEmpty := 0
+			for _, line := range strings.Split(strings.TrimSpace(string(winListOut)), "\n") {
+				if strings.TrimSpace(line) != "" {
+					nonEmpty++
+				}
+			}
+			if nonEmpty <= 1 {
+				if _, renErr := r.Run("tmux", "rename-session", "-t", currSess, groupID); renErr == nil {
+					removeFromOtherLedgers(winID)
+					ensureLedgerEntry("", winID)
+					return KindTMUX, true, fmt.Sprintf("Moved this tmux window into session group '%s'.", groupID)
+				}
+			} else if _, newErr := r.Run("tmux", "new-session", "-d", "-s", groupID); newErr == nil {
+				moveArgs := []string{"move-window"}
+				if winID != "" {
+					moveArgs = append(moveArgs, "-s", winID)
+				}
+				moveArgs = append(moveArgs, "-t", "="+groupID+":")
+				if _, moveErr := r.Run("tmux", moveArgs...); moveErr == nil {
+					_, _ = r.Run("tmux", "switch-client", "-t", "="+groupID)
+					removeFromOtherLedgers(winID)
+					ensureLedgerEntry("", winID)
+					return KindTMUX, true, fmt.Sprintf("Moved this tmux window into session group '%s'.", groupID)
+				}
+			}
+		}
+		return KindTMUX, false, fmt.Sprintf("Updated tmux window label; run 'watcher launch --topic %s' to open inside '%s'.", target.ID, groupID)
+
+	case KindCMUX:
+		rawEnvWS := strings.TrimSpace(r.Getenv("CMUX_WORKSPACE_ID"))
+		wsID := resolveCMUXWorkspaceRef(r, rawEnvWS)
+		if wsID == "" {
+			return KindCMUX, false, fmt.Sprintf("Run 'watcher launch --topic %s' to open inside cmux sidebar group '%s'.", target.ID, groupID)
+		}
+		_, _ = r.Run("cmux", "rename-workspace", "--workspace", wsID, tabTitle)
+		existingGrp := findCMUXTopicGroup(r, groupID)
+		if existingGrp != nil {
+			targetGrp := existingGrp.EffectiveRef()
+			if targetGrp == "" {
+				targetGrp = groupID
+			}
+			if _, err := r.Run("cmux", "workspace-group", "add", "--group", targetGrp, "--workspace", wsID); err == nil {
+				removeFromOtherLedgers(wsID)
+				ensureLedgerEntry(targetGrp, wsID)
+				return KindCMUX, true, fmt.Sprintf("Moved this workspace into cmux sidebar group '%s'.", groupID)
+			}
+		} else {
+			grpOut, grpErr := r.Run("cmux", "workspace-group", "create", "--name", groupID, "--from", wsID, "--idempotency-key", "watcher:"+groupID, "--json")
+			if grpErr == nil {
+				anchor := parseCMUXGroupRef(grpOut)
+				if anchor == "" {
+					anchor = wsID
+				}
+				removeFromOtherLedgers(wsID)
+				ensureLedgerEntry(anchor, wsID)
+				return KindCMUX, true, fmt.Sprintf("Moved this workspace into cmux sidebar group '%s'.", groupID)
+			}
+		}
+		return KindCMUX, false, fmt.Sprintf("Updated cmux workspace label; run 'watcher launch --topic %s' to open inside '%s'.", target.ID, groupID)
+
+	case KindWMUX, KindHerdr:
+		_ = UpdateCurrentTabLabel(target, agent, r)
+		return kind, false, fmt.Sprintf("%s cannot move a live tab between sidebar groups; tab stays in its current group. Run 'watcher launch --topic %s' to open inside '%s's group.", kind, target.ID, groupID)
+	}
+
+	return kind, false, ""
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
 }

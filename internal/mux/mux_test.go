@@ -194,8 +194,8 @@ func TestCMUXGroupsMultipleSessionsAndSubtopicsUnderParentTopic(t *testing.T) {
 		t.Fatalf("cmux cross-window SpawnGroupedTab failed: %v", err)
 	}
 	joinedAfterSpawn := strings.Join(runner.calls, "\n")
-	if !strings.Contains(joinedAfterSpawn, "cmux close-workspace --workspace workspace:99") {
-		t.Errorf("expected transient 'Workspace 2' (workspace:99) to be closed after redirecting to topic group, got:\n%s", joinedAfterSpawn)
+	if strings.Contains(joinedAfterSpawn, "cmux close-workspace --workspace workspace:99") {
+		t.Errorf("expected launching workspace (workspace:99) to remain open after spawning grouped tab, got:\n%s", joinedAfterSpawn)
 	}
 }
 
@@ -208,6 +208,7 @@ func TestWMUXWindowsEquivalentGrouping(t *testing.T) {
 
 	runner := newMockRunner()
 	runner.binaries["wmux"] = true
+	runner.env["WMUX_WORKSPACE_ID"] = "ws-launchpad"
 
 	rootTopic := &topic.Topic{
 		Frontmatter: topic.Frontmatter{
@@ -406,11 +407,13 @@ func TestHerdrFullWorkspaceAndTabGrouping(t *testing.T) {
 		"/usr/bin/herdr tab create --workspace ws_init --cwd",
 		"--label ↳ zero-diff-symlinks • agy --focus",
 		"/usr/bin/herdr pane run pane_2",
-		"/usr/bin/herdr workspace close ws_temp",
 	} {
 		if !strings.Contains(joinedCalls, want) {
 			t.Errorf("expected Herdr call containing %q, got:\n%s", want, joinedCalls)
 		}
+	}
+	if strings.Contains(joinedCalls, "workspace close ws_temp") {
+		t.Errorf("expected launching Herdr workspace ws_temp to remain open, got:\n%s", joinedCalls)
 	}
 }
 
@@ -483,9 +486,11 @@ func TestTMUXWindowLabelingAndAdjacentGrouping(t *testing.T) {
 	}
 	if !strings.Contains(joinedCalls, "tmux new-window -P -F #{pane_id} -n ↳ workflow-guide • claude") ||
 		!strings.Contains(joinedCalls, "-t =getting-started:") ||
-		!strings.Contains(joinedCalls, "tmux select-window -t %11") ||
-		!strings.Contains(joinedCalls, "tmux kill-session -t launchpad-102") {
-		t.Errorf("expected Tab 2 (subtopic) to move into '=getting-started:', focus window %%11 in Tab 1, and close 'launchpad-102' to quit watcher in Tab 2, got:\n%s", joinedCalls)
+		!strings.Contains(joinedCalls, "tmux select-window -t %11") {
+		t.Errorf("expected Tab 2 (subtopic) to move into '=getting-started:' and focus window %%11, got:\n%s", joinedCalls)
+	}
+	if strings.Contains(joinedCalls, "tmux kill-session -t launchpad-102") {
+		t.Errorf("expected launching tmux session 'launchpad-102' to stay open, got:\n%s", joinedCalls)
 	}
 	if !strings.Contains(joinedCalls, "tmux rename-session -t launchpad-103 multiplexer-integrations") {
 		t.Errorf("expected Tab 3 (different topic) to get its own isolated tmux session 'multiplexer-integrations', got:\n%s", joinedCalls)
@@ -641,7 +646,7 @@ func TestCMUXRealMacOSWrappedJSONAndMultiSessionGrouping(t *testing.T) {
 	defer os.RemoveAll(tempDir)
 
 	runner := &realCMUXMockRunner{
-		env: map[string]string{}, // Empty CMUX_WORKSPACE_ID simulates external ttyd shell
+		env: map[string]string{"WATCHER_MUX": "cmux"}, // Explicit opt-in from external ttyd lab shell
 		workspaces: []realCMUXWorkspace{
 			{ID: "uuid-0", Ref: "workspace:1000000000", CustomTitle: "Initial Shell", Title: "Initial Shell", Selected: true},
 		},
@@ -715,6 +720,276 @@ func TestCMUXRealMacOSWrappedJSONAndMultiSessionGrouping(t *testing.T) {
 	startEntry := ledger.Groups["getting-started"]
 	if startEntry == nil || len(startEntry.WorkspaceIDs) != 1 || startEntry.WorkspaceIDs[0] != "workspace:1000000003" {
 		t.Fatalf("unexpected ledger entry for getting-started: %+v", startEntry)
+	}
+}
+
+func TestPlainTerminalNeverHijackedIntoInstalledMultiplexer(t *testing.T) {
+	tempDir := t.TempDir()
+	runner := newMockRunner()
+	// Install all 4 multiplexers in PATH, with NO mux env vars set (plain PowerShell / WT / iTerm2 / bash)
+	runner.binaries["cmux"] = true
+	runner.binaries["wmux"] = true
+	runner.binaries["herdr"] = true
+	runner.binaries["hc"] = true
+	runner.binaries["tmux"] = true
+
+	if got := mux.Detect(runner); got != mux.KindNone {
+		t.Fatalf("expected plain terminal without mux env vars to return KindNone, got %q", got)
+	}
+
+	top := &topic.Topic{
+		Frontmatter: topic.Frontmatter{ID: "alpha", Title: "Alpha"},
+	}
+	if mux.ShouldRedirectToTopicGroup(tempDir, top, runner, false) {
+		t.Errorf("expected ShouldRedirectToTopicGroup=false in plain terminal even when multiplexers are installed")
+	}
+
+	// Explicit opt-in via WATCHER_MUX still works when desired
+	runner.env["WATCHER_MUX"] = "wmux"
+	if got := mux.Detect(runner); got != mux.KindWMUX {
+		t.Errorf("expected WATCHER_MUX=wmux opt-in to detect KindWMUX, got %q", got)
+	}
+}
+
+func TestFocusSessionAcrossMultiplexers(t *testing.T) {
+	// 1. wmux
+	wmuxRunner := newMockRunner()
+	wmuxRunner.binaries["wmux"] = true
+	if ok, msg := mux.FocusSession(mux.KindWMUX, "ws-1", "surf-2", "pty-2", "alpha", wmuxRunner); !ok || !strings.Contains(msg, "wmux") {
+		t.Fatalf("expected wmux FocusSession to succeed, got ok=%v msg=%q", ok, msg)
+	}
+	joinedWMUX := strings.Join(wmuxRunner.calls, "\n")
+	if !strings.Contains(joinedWMUX, "focus-workspace ws-1") || !strings.Contains(joinedWMUX, "focus-surface surf-2") {
+		t.Errorf("expected wmux focus-workspace and focus-surface calls, got:\n%s", joinedWMUX)
+	}
+
+	// 2. cmux
+	cmuxRunner := newMockRunner()
+	if ok, msg := mux.FocusSession(mux.KindCMUX, "workspace:3", "", "", "alpha", cmuxRunner); !ok || !strings.Contains(msg, "cmux") {
+		t.Fatalf("expected cmux FocusSession to succeed, got ok=%v msg=%q", ok, msg)
+	}
+	if joined := strings.Join(cmuxRunner.calls, "\n"); !strings.Contains(joined, "cmux select-workspace --workspace workspace:3") {
+		t.Errorf("expected cmux select-workspace call, got:\n%s", joined)
+	}
+
+	// 3. Herdr
+	herdrRunner := newMockRunner()
+	herdrRunner.binaries["herdr"] = true
+	if ok, msg := mux.FocusSession(mux.KindHerdr, "ws_init", "tab_2", "pane_2", "alpha", herdrRunner); !ok || !strings.Contains(msg, "Herdr") {
+		t.Fatalf("expected Herdr FocusSession to succeed, got ok=%v msg=%q", ok, msg)
+	}
+	joinedHerdr := strings.Join(herdrRunner.calls, "\n")
+	if !strings.Contains(joinedHerdr, "/usr/bin/herdr workspace focus ws_init") || !strings.Contains(joinedHerdr, "/usr/bin/herdr tab focus tab_2") {
+		t.Errorf("expected herdr workspace/tab focus calls, got:\n%s", joinedHerdr)
+	}
+
+	// 4. tmux
+	tmuxRunner := newMockRunner()
+	tmuxRunner.env["TMUX"] = "/tmp/tmux-1000/default,123,0"
+	if ok, msg := mux.FocusSession(mux.KindTMUX, "", "", "%11", "alpha", tmuxRunner); !ok || !strings.Contains(msg, "tmux") {
+		t.Fatalf("expected tmux FocusSession to succeed, got ok=%v msg=%q", ok, msg)
+	}
+	joinedTMUX := strings.Join(tmuxRunner.calls, "\n")
+	if !strings.Contains(joinedTMUX, "tmux select-window -t %11") || !strings.Contains(joinedTMUX, "tmux select-pane -t %11") || !strings.Contains(joinedTMUX, "tmux switch-client -t %11") {
+		t.Errorf("expected tmux select-window/select-pane/switch-client calls, got:\n%s", joinedTMUX)
+	}
+}
+
+func TestNestedTMUXInsideWMUXPrefersInnermostTMUX(t *testing.T) {
+	runner := newMockRunner()
+	runner.binaries["wmux"] = true
+	runner.binaries["tmux"] = true
+	// Simulate tmux running inside a wmux window (both sets of env vars present)
+	runner.env["WMUX_WORKSPACE_ID"] = "ws-outer"
+	runner.env["TMUX"] = "/tmp/tmux-1000/default,123,0"
+	runner.env["TMUX_PANE"] = "%1"
+
+	if got := mux.Detect(runner); got != mux.KindTMUX {
+		t.Fatalf("expected innermost KindTMUX when nested inside wmux, got %q", got)
+	}
+
+	// Explicit WATCHER_MUX still overrides when user explicitly asks for wmux
+	runner.env["WATCHER_MUX"] = "wmux"
+	if got := mux.Detect(runner); got != mux.KindWMUX {
+		t.Errorf("expected WATCHER_MUX=wmux override to win over TMUX, got %q", got)
+	}
+}
+
+func TestNestedTMUXInsideWMUXCMUXAndHerdrRoutesCase5(t *testing.T) {
+	top := &topic.Topic{
+		Frontmatter: topic.Frontmatter{ID: "alpha", Title: "Alpha"},
+	}
+
+	outerEnvs := []struct {
+		name string
+		env  map[string]string
+	}{
+		{
+			name: "wmux",
+			env: map[string]string{
+				"WMUX_WORKSPACE_ID": "ws-outer",
+				"WMUX_PTY_ID":       "pty-outer",
+			},
+		},
+		{
+			name: "cmux",
+			env: map[string]string{
+				"CMUX_WORKSPACE_ID": "workspace:1",
+			},
+		},
+		{
+			name: "herdr",
+			env: map[string]string{
+				"HERDR_ENV":          "1",
+				"HERDR_WORKSPACE_ID": "ws_outer",
+				"HERDR_TAB_ID":       "tab_outer",
+				"HERDR_PANE_ID":      "pane_outer",
+			},
+		},
+	}
+
+	for _, tc := range outerEnvs {
+		t.Run("nested_tmux_in_"+tc.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			runner := newMockRunner()
+			runner.binaries["wmux"] = true
+			runner.binaries["cmux"] = true
+			runner.binaries["herdr"] = true
+			runner.binaries["tmux"] = true
+			for k, v := range tc.env {
+				runner.env[k] = v
+			}
+			runner.env["TMUX"] = "/tmp/tmux-1000/default,123,0"
+			runner.env["TMUX_PANE"] = "%1"
+
+			if got := mux.Detect(runner); got != mux.KindTMUX {
+				t.Fatalf("expected KindTMUX inside %s, got %q", tc.name, got)
+			}
+
+			if _, err := mux.SyncCurrentTabToTopicGroup(tempDir, top, "claude", runner); err != nil {
+				t.Fatalf("SyncCurrentTabToTopicGroup inside %s+tmux failed: %v", tc.name, err)
+			}
+
+			// Verify only tmux commands fired and outer mux binaries were never called
+			for _, call := range runner.calls {
+				if strings.Contains(call, "wmux") || strings.Contains(call, "cmux") || strings.Contains(call, "herdr") {
+					t.Errorf("expected nested tmux not to invoke outer %s, got call: %s", tc.name, call)
+				}
+			}
+			joined := strings.Join(runner.calls, "\n")
+			if !strings.Contains(joined, "tmux rename-window -t %1 alpha • claude") {
+				t.Errorf("expected tmux rename-window on nested session, got:\n%s", joined)
+			}
+		})
+	}
+}
+
+func TestUpdateCurrentTabLabelAcrossMuxes(t *testing.T) {
+	target := &topic.Topic{
+		Frontmatter: topic.Frontmatter{ID: "beta", Title: "Beta"},
+	}
+
+	// 1. wmux updates status on current pane without creating/moving workspaces
+	wmuxRunner := newMockRunner()
+	wmuxRunner.binaries["wmux"] = true
+	wmuxRunner.env["WMUX_WORKSPACE_ID"] = "ws-1"
+	wmuxRunner.env["WMUX_PTY_ID"] = "pty-1"
+	if k := mux.UpdateCurrentTabLabel(target, "agy", wmuxRunner); k != mux.KindWMUX {
+		t.Fatalf("expected KindWMUX, got %q", k)
+	}
+	if joined := strings.Join(wmuxRunner.calls, "\n"); !strings.Contains(joined, "set-status beta • agy --pane pty-1") {
+		t.Errorf("expected wmux set-status on pty-1, got:\n%s", joined)
+	}
+
+	// 2. tmux renames current window
+	tmuxRunner := newMockRunner()
+	tmuxRunner.env["TMUX"] = "/tmp/tmux-1000/default,123,0"
+	tmuxRunner.env["TMUX_PANE"] = "%7"
+	if k := mux.UpdateCurrentTabLabel(target, "claude", tmuxRunner); k != mux.KindTMUX {
+		t.Fatalf("expected KindTMUX, got %q", k)
+	}
+	if joined := strings.Join(tmuxRunner.calls, "\n"); !strings.Contains(joined, "tmux rename-window -t %7 beta • claude") {
+		t.Errorf("expected tmux rename-window on %%7, got:\n%s", joined)
+	}
+
+	// 3. Herdr renames tab & pane
+	herdrRunner := newMockRunner()
+	herdrRunner.binaries["herdr"] = true
+	herdrRunner.env["HERDR_ENV"] = "1"
+	herdrRunner.env["HERDR_TAB_ID"] = "tab_5"
+	herdrRunner.env["HERDR_PANE_ID"] = "pane_5"
+	if k := mux.UpdateCurrentTabLabel(target, "agy", herdrRunner); k != mux.KindHerdr {
+		t.Fatalf("expected KindHerdr, got %q", k)
+	}
+	joinedHerdr := strings.Join(herdrRunner.calls, "\n")
+	if !strings.Contains(joinedHerdr, "/usr/bin/herdr tab rename tab_5 beta • agy") || !strings.Contains(joinedHerdr, "/usr/bin/herdr pane rename pane_5 beta • agy") {
+		t.Errorf("expected herdr tab/pane rename, got:\n%s", joinedHerdr)
+	}
+}
+
+func TestMoveCurrentTabToTopicGroupAcrossMuxes(t *testing.T) {
+	target := &topic.Topic{
+		Frontmatter: topic.Frontmatter{ID: "beta", Title: "Beta"},
+	}
+
+	// 1. tmux: moves window into target group (or renames single-window session) and reports moved=true
+	tempTMUX := t.TempDir()
+	tmuxRunner := newMockRunner()
+	tmuxRunner.env["TMUX"] = "/tmp/tmux-1000/default,123,0"
+	tmuxRunner.env["TMUX_PANE"] = "%1"
+	kind, moved, msg := mux.MoveCurrentTabToTopicGroup(tempTMUX, target, "claude", tmuxRunner)
+	if kind != mux.KindTMUX || !moved || !strings.Contains(msg, "Moved this tmux window into session group 'beta'") {
+		t.Fatalf("expected tmux move to succeed, got kind=%q moved=%v msg=%q", kind, moved, msg)
+	}
+	joinedTMUX := strings.Join(tmuxRunner.calls, "\n")
+	if !strings.Contains(joinedTMUX, "tmux rename-session -t launchpad-101 beta") {
+		t.Errorf("expected tmux rename-session to beta, got:\n%s", joinedTMUX)
+	}
+
+	// 2. cmux: moves workspace into beta workspace-group and reports moved=true
+	tempCMUX := t.TempDir()
+	cmuxRunner := &realCMUXMockRunner{
+		env: map[string]string{"CMUX_WORKSPACE_ID": "workspace:1"},
+		workspaces: []realCMUXWorkspace{
+			{ID: "uuid-1", Ref: "workspace:1", CustomTitle: "alpha • claude", Title: "alpha • claude"},
+		},
+		groups: []realCMUXGroup{
+			{Ref: "workspace_group:1000000001", Name: "beta", AnchorWorkspaceRef: "workspace:2", MemberWorkspaceRefs: []string{"workspace:2"}, MemberCount: 1},
+		},
+	}
+	kind, moved, msg = mux.MoveCurrentTabToTopicGroup(tempCMUX, target, "claude", cmuxRunner)
+	if kind != mux.KindCMUX || !moved || !strings.Contains(msg, "Moved this workspace into cmux sidebar group 'beta'") {
+		t.Fatalf("expected cmux move to succeed, got kind=%q moved=%v msg=%q", kind, moved, msg)
+	}
+	joinedCMUX := strings.Join(cmuxRunner.calls, "\n")
+	if !strings.Contains(joinedCMUX, "cmux workspace-group add --group workspace_group:1000000001 --workspace workspace:1") {
+		t.Errorf("expected cmux workspace-group add into beta, got:\n%s", joinedCMUX)
+	}
+
+	// 3. wmux: updates status badge, returns moved=false, and explains why tab stays in current group
+	tempWMUX := t.TempDir()
+	wmuxRunner := newMockRunner()
+	wmuxRunner.binaries["wmux"] = true
+	wmuxRunner.env["WMUX_WORKSPACE_ID"] = "ws-alpha"
+	wmuxRunner.env["WMUX_PTY_ID"] = "pty-1"
+	kind, moved, msg = mux.MoveCurrentTabToTopicGroup(tempWMUX, target, "agy", wmuxRunner)
+	if kind != mux.KindWMUX || moved || !strings.Contains(msg, "cannot move a live tab between sidebar groups") {
+		t.Fatalf("expected wmux moved=false with clear notice, got kind=%q moved=%v msg=%q", kind, moved, msg)
+	}
+	if !strings.Contains(strings.Join(wmuxRunner.calls, "\n"), "set-status beta • agy --pane pty-1") {
+		t.Errorf("expected wmux status label update, got:\n%s", strings.Join(wmuxRunner.calls, "\n"))
+	}
+
+	// 4. Herdr: updates tab/pane label, returns moved=false, and explains why tab stays in current group
+	tempHerdr := t.TempDir()
+	herdrRunner := newMockRunner()
+	herdrRunner.binaries["herdr"] = true
+	herdrRunner.env["HERDR_ENV"] = "1"
+	herdrRunner.env["HERDR_TAB_ID"] = "tab_5"
+	herdrRunner.env["HERDR_PANE_ID"] = "pane_5"
+	kind, moved, msg = mux.MoveCurrentTabToTopicGroup(tempHerdr, target, "agy", herdrRunner)
+	if kind != mux.KindHerdr || moved || !strings.Contains(msg, "cannot move a live tab between sidebar groups") {
+		t.Fatalf("expected herdr moved=false with clear notice, got kind=%q moved=%v msg=%q", kind, moved, msg)
 	}
 }
 

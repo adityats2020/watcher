@@ -40,8 +40,8 @@ func GetRecentMessages(rootDir, topicID, sessionID string, maxCount int) ([]Sess
 		}
 	}
 
-	// 2. Discover transcript file from disk
-	if tPath := FindAgentTranscriptPath(rootDir, topicID, sessionID, "", ""); tPath != "" {
+	// 2. Discover direct session-specific transcript file from disk (never guess global cache when viewing a specific session)
+	if tPath := findAgentTranscriptPathInternal(rootDir, topicID, sessionID, "", "", false, time.Time{}, nil); tPath != "" {
 		if msgs, err := parseTranscriptFile(tPath); err == nil && len(msgs) > 0 {
 			if len(msgs) > maxCount {
 				return msgs[len(msgs)-maxCount:], nil
@@ -73,7 +73,7 @@ func GetRecentMessages(rootDir, topicID, sessionID string, maxCount int) ([]Sess
 	return nil, nil
 }
 
-func enrichSessionFromTranscript(rootDir, topicID string, rec *SessionRecord) bool {
+func enrichSessionFromTranscript(rootDir, topicID string, rec *SessionRecord, allowGlobalGuess bool, claimed map[string]bool) bool {
 	// Avoid cross-contaminating synthetic test records in temp directories when TranscriptPath is not set
 	isRealAgent := strings.Contains(strings.ToLower(rec.Agent), "agy") ||
 		strings.Contains(strings.ToLower(rec.Agent), "antigravity") ||
@@ -84,7 +84,12 @@ func enrichSessionFromTranscript(rootDir, topicID string, rec *SessionRecord) bo
 		return false
 	}
 
-	tPath := FindAgentTranscriptPath(rootDir, topicID, rec.SessionID, rec.Agent, rec.TranscriptPath)
+	var minModTime time.Time
+	if !rec.StartedAt.IsZero() {
+		minModTime = rec.StartedAt.Add(-2 * time.Second)
+	}
+
+	tPath := findAgentTranscriptPathInternal(rootDir, topicID, rec.SessionID, rec.Agent, rec.TranscriptPath, allowGlobalGuess, minModTime, claimed)
 	if tPath == "" {
 		return false
 	}
@@ -111,18 +116,41 @@ func enrichSessionFromTranscript(rootDir, topicID string, rec *SessionRecord) bo
 	return true
 }
 
-// FindAgentTranscriptPath resolves the transcript JSONL file for a session across Watcher, Claude Code, and Antigravity CLI.
+// FindAgentTranscriptPath resolves the transcript JSONL file for a session across Watcher, Claude Code, and Antigravity CLI,
+// excluding any transcripts already claimed by other topics or sessions.
 func FindAgentTranscriptPath(rootDir, topicID, sessionID, agent, hintPath string) string {
+	claimed := ClaimedTranscripts(rootDir, topicID, sessionID)
+	return findAgentTranscriptPathInternal(rootDir, topicID, sessionID, agent, hintPath, true, time.Time{}, claimed)
+}
+
+func isTranscriptClaimed(candidatePath, candidateID string, claimed map[string]bool) bool {
+	if len(claimed) == 0 {
+		return false
+	}
+	if norm := normalizeTranscriptPath(candidatePath); norm != "" && claimed[norm] {
+		return true
+	}
+	if candidateID != "" && claimed[candidateID] {
+		return true
+	}
+	if uuid := extractUUIDFromPath(candidatePath); uuid != "" && claimed[uuid] {
+		return true
+	}
+	return false
+}
+
+func findAgentTranscriptPathInternal(rootDir, topicID, sessionID, agent, hintPath string, allowGlobalGuess bool, minModTime time.Time, claimed map[string]bool) string {
 	if hintPath != "" {
 		if _, err := os.Stat(hintPath); err == nil {
 			return hintPath
 		}
 	}
 
-	// 1. Dedicated topic transcript files
+	// 1. Dedicated topic and session-ID transcript files
+	topicDir := filepath.Dir(resolveSessionsFilePath(rootDir, topicID))
 	candidatePaths := []string{
-		filepath.Join(rootDir, ".watcher", "topics", topicID, "transcripts", sessionID+".jsonl"),
-		filepath.Join(rootDir, ".watcher", "topics", topicID, sessionID+".jsonl"),
+		filepath.Join(topicDir, "transcripts", sessionID+".jsonl"),
+		filepath.Join(topicDir, sessionID+".jsonl"),
 	}
 
 	if claudeDir, err := GetClaudeProjectTranscriptsDir(rootDir); err == nil {
@@ -140,28 +168,37 @@ func FindAgentTranscriptPath(rootDir, topicID, sessionID, agent, hintPath string
 		return ""
 	}
 
-	// 2. Antigravity CLI (~/.gemini/antigravity-cli)
+	// 2. Direct Antigravity brain/<sessionID> match
 	agentLower := strings.ToLower(agent)
 	if agent == "" || strings.Contains(agentLower, "agy") || strings.Contains(agentLower, "antigravity") {
-		agyDir := filepath.Join(home, ".gemini", "antigravity-cli")
-
-		// Check direct UUID match in brain/<sessionID>
-		directBrain := filepath.Join(agyDir, "brain", sessionID, ".system_generated", "logs", "transcript.jsonl")
-		if _, err := os.Stat(directBrain); err == nil {
-			return directBrain
+		for _, agySub := range []string{"antigravity", "antigravity-cli"} {
+			directBrain := filepath.Join(home, ".gemini", agySub, "brain", sessionID, ".system_generated", "logs", "transcript.jsonl")
+			if _, err := os.Stat(directBrain); err == nil {
+				return directBrain
+			}
 		}
 
-		// Check ~/.gemini/antigravity-cli/cache/last_conversations.json for workspace match
-		lastConvFile := filepath.Join(agyDir, "cache", "last_conversations.json")
-		if data, err := os.ReadFile(lastConvFile); err == nil {
-			var workspaceMap map[string]string
-			if json.Unmarshal(data, &workspaceMap) == nil {
-				cleanRoot := strings.ToLower(filepath.Clean(rootDir))
-				for wsPath, convID := range workspaceMap {
-					if strings.ToLower(filepath.Clean(wsPath)) == cleanRoot && convID != "" {
-						tFile := filepath.Join(agyDir, "brain", convID, ".system_generated", "logs", "transcript.jsonl")
-						if _, err := os.Stat(tFile); err == nil {
-							return tFile
+		agyDir := filepath.Join(home, ".gemini", "antigravity-cli")
+
+		if allowGlobalGuess {
+			// Check ~/.gemini/antigravity-cli/cache/last_conversations.json only when no other session competes
+			lastConvFile := filepath.Join(agyDir, "cache", "last_conversations.json")
+			if data, err := os.ReadFile(lastConvFile); err == nil {
+				var workspaceMap map[string]string
+				if json.Unmarshal(data, &workspaceMap) == nil {
+					cleanRoot := strings.ToLower(filepath.Clean(rootDir))
+					for wsPath, convID := range workspaceMap {
+						if strings.ToLower(filepath.Clean(wsPath)) == cleanRoot && convID != "" {
+							tFile := filepath.Join(agyDir, "brain", convID, ".system_generated", "logs", "transcript.jsonl")
+							if isTranscriptClaimed(tFile, convID, claimed) {
+								continue
+							}
+							if info, err := os.Stat(tFile); err == nil {
+								if !minModTime.IsZero() && info.ModTime().Before(minModTime) {
+									continue
+								}
+								return tFile
+							}
 						}
 					}
 				}
@@ -169,13 +206,19 @@ func FindAgentTranscriptPath(rootDir, topicID, sessionID, agent, hintPath string
 		}
 	}
 
-	// 3. Claude Code (~/.claude/projects/<encoded>/*.jsonl) most recent transcript for this project
-	if strings.Contains(agentLower, "claude") {
+	// 3. Claude Code (~/.claude/projects/<encoded>/*.jsonl) most recent UNCLAIMED transcript started in this window
+	if allowGlobalGuess && strings.Contains(agentLower, "claude") {
 		if transcripts, err := FindRecentTranscripts(rootDir); err == nil && len(transcripts) > 0 {
 			var newest string
 			var newestTime time.Time
 			for _, tp := range transcripts {
+				if isTranscriptClaimed(tp, "", claimed) {
+					continue
+				}
 				if info, err := os.Stat(tp); err == nil {
+					if !minModTime.IsZero() && info.ModTime().Before(minModTime) {
+						continue
+					}
 					if info.ModTime().After(newestTime) {
 						newestTime = info.ModTime()
 						newest = tp
@@ -346,6 +389,9 @@ func FormatSessionMarkdown(topicTitle string, rec *SessionRecord, messages []Ses
 	sb.WriteString("| :--- | :--- |\n")
 	sb.WriteString(fmt.Sprintf("| **Topic** | %s |\n", topicTitle))
 	sb.WriteString(fmt.Sprintf("| **Agent** | `%s` |\n", rec.Agent))
+	if rec.MuxKind != "" {
+		sb.WriteString(fmt.Sprintf("| **Environment** | %s |\n", rec.MuxKind))
+	}
 	if !rec.StartedAt.IsZero() {
 		sb.WriteString(fmt.Sprintf("| **Started** | %s |\n", rec.StartedAt.Format("2006-01-02 15:04:05")))
 	}

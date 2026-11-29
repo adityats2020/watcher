@@ -19,7 +19,7 @@ const (
 const GlobalWatcherRuleContent = `# Watcher Global Steering Rule
 
 ## Activation Check
-1. Check if environment variable $WATCHER_TOPIC_PATH is set.
+1. If .watcher exists in the workspace (or $WATCHER_TOPIC_PATH / $WATCHER_SESSION_ID is set), run watcher current --path first (especially after /clear or watcher switch) to get the exact active topic.md path.
 2. Otherwise, check if .watcher/active/topic.md exists in current directory or any parent.
 3. If NEITHER exists, ignore this rule entirely and proceed normally.
 
@@ -32,7 +32,7 @@ You are operating within an active Watcher Knowledge Base.
    "We have completed [milestone]. Would you like me to checkpoint our progress to topic.md so you have a clean slate to continue?"
 4. Natural Language Action Routing:
    - User says "checkpoint" -> Execute: watcher checkpoint -m "<summary>" --completed "<tasks>" --agent "<agent-name>"
-   - User says "switch topic to X" -> Execute: watcher switch <X>
+   - User says "switch topic to X" -> Execute: watcher switch <X> -m "<summary of work completed>" (and remind user to run /clear or /new, or start a fresh session, so the prior transcript stays on the old topic)
    - User says "new topic X" -> Execute: watcher topic new "<X>"
    - User says "subtopic X" -> Execute: watcher topic new "<X>" --parent <active-id>
 `

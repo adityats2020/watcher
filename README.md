@@ -132,6 +132,17 @@ As your context window fills up, Watcher automatically nudges you before token c
 
 ## 🚀 60-Second Quickstart
 
+### 🧪 Zero-Risk Test Drive (`watcher demo`)
+Want to explore Watcher **without modifying your existing repositories or global AI CLI configs** (`~/.claude`, `~/.gemini`, `~/.codex`)?
+```bash
+watcher demo
+```
+`watcher demo` creates a disposable Git + Watcher playground in your OS temp directory pre-populated with sample topics, subtopics, MADRs, and session previews, launches the TUI, and cleans itself up when you quit.
+- All workspace steering files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.gemini/rules/watcher.md`, `.github/copilot-instructions.md`) and multiplexer grouping work inside the demo folder.
+- **Note**: Live `statusLine` telemetry in `agy` / `claude` requires global config (`watcher install --global`), so it is skipped in demo mode unless you have already installed global rules.
+- Pass `watcher demo --keep` to preserve the temp directory after exiting (its path is printed so you can `cd` in and test CLI commands like `watcher status` or `watcher switch`).
+- Pass `watcher demo --no-tui` to scaffold the playground and print its path without immediately opening the TUI.
+
 ### 1. Install
 Install with Go, download a prebuilt binary from [GitHub Releases](https://github.com/adityats2020/watcher/releases), or build from source:
 ```bash
@@ -167,6 +178,7 @@ For scripts, aliases, and terminal multiplexers (`cmux`, `wmux`, `Herdr`, `tmux`
 
 ```bash
 watcher                        # Launch interactive TUI Cockpit
+watcher demo [--keep]          # Test-drive Watcher in a disposable temp workspace (zero setup changes)
 watcher init                   # Initialize .watcher/ and static AGENTS.md in current directory
 watcher topic new "My Topic"   # Create a new topic (or add --parent <id> for a subtopic)
 watcher switch <topic-id>      # Switch active topic (zero git diff)
@@ -196,11 +208,12 @@ watcher install --global       # Install global rules and statusLine hooks
 ## ❓ FAQ
 
 ### "Can't I just keep my context in a folder and use `claude --resume`?"
-**Yes—for a single task in an isolated folder over an afternoon, `cd folder && claude --resume` works great.** Plain-folder `--resume` starts running into limits when you work inside shared repositories over days and weeks:
-1. **You can't `mkdir` a new folder for every task inside one repo.** Multiple parallel threads (features, bug investigations, RFCs) share the same repo root, turning folder-level `--resume` into one flat, unnamed list of mixed sessions.
-2. **A raw chat scrollback is not distilled architectural state.** `--resume` replays every dead end, 500-line stack trace, and reverted edit—triggering context rot and quadratic token bloat. Watcher's `topic.md` + checkpoints distill *what was decided*, *what is done*, and *what is next* so a fresh session is up to speed on turn 1.
-3. **Local CLI session caches lock you into one AI tool on one laptop.** You can't easily hand a `~/.claude/` session off to `agy`, `codex`, `gemini`, or a teammate. `.watcher/topics/` is vendor-neutral Markdown you can read, search, and commit to Git.
-4. **Automation & multiplexer hygiene.** Watcher keeps `AGENTS.md`/`CLAUDE.md` zero-diff and automatically organizes open tabs across `cmux`, `wmux`, `Herdr`, and `tmux`.
+**Yes—for a single task in an isolated folder over an afternoon, `cd folder && claude --resume` works great.** Plain folders start breaking down when you work across days, weeks, or shared repositories:
+1. **Plain folders make *you* the file clerk.** You have to `mkdir`, `cd`, invent a `NOTES.md` layout, remember where you put things, and clean up `~/scratch/` graveyards yourself. Even in `~`, manual folders turn into flat sprawl with no hierarchy or preview. Watcher is **self-managed**: type a single name (or say `"subtopic ..."` in chat) and it handles slugging, MADR templates, nesting, session binding, and one-key archiving (`a`) automatically.
+2. **You can't `mkdir` a new folder for every task inside one repo.** Multiple parallel threads (features, bug investigations, RFCs) share the same repo root, turning folder-level `--resume` into one flat, unnamed list of mixed sessions.
+3. **Raw scrollback—and manual `NOTES.md` discipline—breaks down under deadline pressure.** `--resume` replays every dead end and 500-line stack trace, triggering context rot and quadratic token bloat. And while you *can* hand-roll a `PLAN.md` and remember to update it before `/clear`, Watcher turns that habit into ambient infrastructure: automatic turn-1 orientation, live context-window nudges, and distilled MADR checkpoints.
+4. **Local CLI session caches lock you into one AI tool on one laptop.** You can't easily hand a `~/.claude/` session off to `agy`, `codex`, `gemini`, or a teammate. `.watcher/topics/` is vendor-neutral Markdown you can read, search, and commit to Git.
+5. **Automation & multiplexer hygiene.** Watcher keeps `AGENTS.md`/`CLAUDE.md` zero-diff and automatically organizes open tabs across `cmux`, `wmux`, `Herdr`, and `tmux`.
 
 ### "Why not just use a separate `git worktree` per task?"
 `git worktree` is great when you need simultaneous, conflicting edits to tracked source files on disk—and Watcher works cleanly inside worktrees too. But creating a full worktree for every bug investigation, sub-problem, architecture review, or PR follow-up forces you to duplicate `node_modules`, build caches, `.env` files, and port bindings. Switching topic context in Watcher updates a single gitignored pointer (`.watcher/active`) in `<5ms` with zero disk duplication.

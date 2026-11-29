@@ -158,3 +158,33 @@ func TestFindWatcherRootStopsAtGitBoundary(t *testing.T) {
 		t.Fatalf("expected FindWatcherRoot to stop at .git boundary instead of escaping to %s", found)
 	}
 }
+
+func TestFindWatcherRootDoesNotEscapeToHomeDir(t *testing.T) {
+	fakeHome := t.TempDir()
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
+
+	if err := os.MkdirAll(filepath.Join(fakeHome, ".watcher"), 0755); err != nil {
+		t.Fatalf("creating fakeHome .watcher: %v", err)
+	}
+
+	// Directly in fakeHome resolves fakeHome
+	gotHome, err := topic.FindWatcherRoot(fakeHome)
+	if err != nil {
+		t.Fatalf("expected FindWatcherRoot(fakeHome) to succeed, got: %v", err)
+	}
+	absHome, _ := filepath.Abs(fakeHome)
+	absGot, _ := filepath.Abs(gotHome)
+	if absGot != absHome {
+		t.Errorf("expected %s, got %s", absHome, absGot)
+	}
+
+	// Scratch subdir inside fakeHome (even without .git) must NOT climb into ~/.watcher
+	scratchDir := filepath.Join(fakeHome, "Desktop", "uninitialized-scratch")
+	if err := os.MkdirAll(scratchDir, 0755); err != nil {
+		t.Fatalf("creating scratch dir: %v", err)
+	}
+	if escaped, err := topic.FindWatcherRoot(scratchDir); err == nil {
+		t.Fatalf("expected FindWatcherRoot(scratchDir) to fail instead of escaping into $HOME/.watcher (%s)", escaped)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -53,6 +54,8 @@ func main() {
 		cmdLaunch()
 	case "resume":
 		cmdResume()
+	case "demo", "try":
+		cmdDemo()
 	case "version", "--version", "-v", "-V":
 		fmt.Printf("watcher %s\n", Version)
 	case "help", "--help", "-h":
@@ -82,7 +85,10 @@ func getRoot() string {
 }
 
 func runTUI() {
-	root := getRoot()
+	runTUIAt(getRoot())
+}
+
+func runTUIAt(root string) {
 	_ = steering.InitWatcherWorkspace(root)
 
 	m, err := ui.NewModel(root)
@@ -101,11 +107,75 @@ func runTUI() {
 	if tuiModel, ok := finalModel.(ui.Model); ok && tuiModel.PendingLaunch != nil {
 		pl := tuiModel.PendingLaunch
 		trigger := "tui-launch"
+		resumeSessionID := ""
 		if pl.IsResume {
 			trigger = "tui-resume"
+			if pl.SessionRec != nil {
+				resumeSessionID = pl.SessionRec.SessionID
+			}
 		}
-		launchAgentInTerminal(root, pl.Topic, pl.Agent.Command, trigger, pl.Agent.Args...)
+		launchAgentInTerminal(root, pl.Topic, pl.Agent.Command, trigger, resumeSessionID, pl.Agent.Args...)
 	}
+}
+
+func cmdDemo() {
+	fs := flag.NewFlagSet("demo", flag.ExitOnError)
+	keep := fs.Bool("keep", false, "Keep the temporary demo directory after exiting")
+	noTUI := fs.Bool("no-tui", false, "Initialize the demo workspace and print its path without launching the TUI")
+	_ = fs.Parse(os.Args[2:])
+
+	demoDir, err := os.MkdirTemp("", "watcher-demo-*")
+	if err != nil {
+		fmt.Printf("Error creating demo workspace: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Best-effort git init so zero-diff checks and `git status` work inside the playground
+	gitInit := exec.Command("git", "init", "-q")
+	gitInit.Dir = demoDir
+	_ = gitInit.Run()
+
+	if err := steering.InitWatcherWorkspace(demoDir); err != nil {
+		fmt.Printf("Error initializing demo workspace: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Created isolated demo workspace: %s\n", demoDir)
+	fmt.Println("Zero changes were made to your existing repositories or global ~/.claude / ~/.gemini / ~/.codex configs.")
+
+	if *noTUI {
+		fmt.Println("\nTry it out:")
+		fmt.Printf("  cd %s\n", demoDir)
+		fmt.Println("  watcher                  # Open interactive TUI")
+		fmt.Println("  watcher status           # Inspect selected topic")
+		fmt.Println("  watcher switch core-architecture")
+		return
+	}
+
+	if !*keep {
+		defer func() {
+			if live := session.LiveSessionCounts(demoDir); len(live) > 0 {
+				fmt.Printf("Demo workspace preserved while %d live session(s) remain running: %s\n", len(live), demoDir)
+				return
+			}
+			_ = filepath.Walk(filepath.Join(demoDir, ".git"), func(p string, info os.FileInfo, err error) error {
+				if err == nil && info != nil {
+					_ = os.Chmod(p, 0700)
+				}
+				return nil
+			})
+			_ = os.RemoveAll(demoDir)
+			fmt.Printf("Cleaned up temporary demo workspace: %s\n", demoDir)
+		}()
+	} else {
+		fmt.Printf("Demo workspace preserved (--keep): %s\n", demoDir)
+	}
+
+	if err := os.Chdir(demoDir); err != nil {
+		fmt.Printf("Error entering demo workspace: %v\n", err)
+		os.Exit(1)
+	}
+	runTUIAt(demoDir)
 }
 
 func cmdInit() {
@@ -123,7 +193,7 @@ func cmdCurrent() {
 	root := getRoot()
 	t, err := steering.GetActiveTopic(root)
 	if err != nil {
-		fmt.Println("No active topic")
+		fmt.Println("No topic selected")
 		os.Exit(1)
 	}
 
@@ -135,49 +205,172 @@ func cmdCurrent() {
 }
 
 func cmdSwitch() {
-	if len(os.Args) < 3 {
-		fmt.Println("Usage: watcher switch <topic-id>")
+	var targetID, checkpointMsg, completedStr, sessionFlag string
+	agentName := "cli"
+	globalSwitch := false
+	clearNone := false
+
+	args := os.Args[2:]
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--global" || arg == "-g":
+			globalSwitch = true
+		case arg == "--none":
+			clearNone = true
+		case arg == "--session" && i+1 < len(args):
+			sessionFlag = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "--session="):
+			sessionFlag = strings.TrimPrefix(arg, "--session=")
+		case (arg == "-m" || arg == "--checkpoint") && i+1 < len(args):
+			checkpointMsg = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "-m="):
+			checkpointMsg = strings.TrimPrefix(arg, "-m=")
+		case strings.HasPrefix(arg, "--checkpoint="):
+			checkpointMsg = strings.TrimPrefix(arg, "--checkpoint=")
+		case arg == "--completed" && i+1 < len(args):
+			completedStr = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "--completed="):
+			completedStr = strings.TrimPrefix(arg, "--completed=")
+		case arg == "--agent" && i+1 < len(args):
+			agentName = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "--agent="):
+			agentName = strings.TrimPrefix(arg, "--agent=")
+		case !strings.HasPrefix(arg, "-") && targetID == "":
+			targetID = arg
+		}
+	}
+
+	if clearNone {
+		root := getRoot()
+		if err := steering.ClearActiveTopic(root); err != nil {
+			fmt.Printf("Error clearing active topic: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("Cleared workspace active topic (.watcher/active). Plain sessions are now untagged.")
+		return
+	}
+
+	if targetID == "" {
+		fmt.Println("Usage: watcher switch [--session <id> | --global | --none] [-m \"checkpoint summary\"] [--completed \"task\"] <topic-id>")
 		os.Exit(1)
 	}
-	targetID := os.Args[2]
 	root := getRoot()
 
-	topics, err := topic.ListTopics(root)
-	if err != nil {
-		fmt.Printf("Error listing topics: %v\n", err)
+	watcherSessID := sessionFlag
+	if watcherSessID == "" {
+		watcherSessID = os.Getenv("WATCHER_SESSION_ID")
+	}
+	if watcherSessID == "" && !globalSwitch {
+		fmt.Printf("Error: No active Watcher session ($WATCHER_SESSION_ID).\n")
+		fmt.Printf("Pass --session <id>, --global (to set workspace-wide .watcher/active), or launch via 'watcher launch --topic %s <agent>'.\n", targetID)
 		os.Exit(1)
 	}
 
-	var target *topic.Topic
-	for _, top := range topics {
-		if top.ID == targetID {
-			target = top
-			break
-		}
-		for _, sub := range top.Subtopics {
-			if sub.ID == targetID {
-				target = sub
-				break
-			}
-		}
-	}
-
-	if target == nil {
+	target, err := topic.FindTopicByID(root, targetID)
+	if err != nil || target == nil {
 		fmt.Printf("Topic '%s' not found.\n", targetID)
 		os.Exit(1)
 	}
 
-	if err := steering.SetActiveTopic(root, target); err != nil {
-		fmt.Printf("Error setting active topic: %v\n", err)
-		os.Exit(1)
+	if strings.TrimSpace(checkpointMsg) != "" {
+		if prev, prevErr := steering.GetActiveTopic(root); prevErr == nil && prev != nil {
+			mut := checkpoint.NewMutator()
+			if completedStr != "" {
+				mut.CompleteTasks(prev, strings.Split(completedStr, ","))
+			}
+			if chkID, chkErr := mut.AppendCheckpoint(prev, agentName, checkpointMsg); chkErr != nil {
+				fmt.Printf("Warning: could not checkpoint '%s': %v\n", prev.ID, chkErr)
+			} else {
+				_ = session.SyncSessionFromTranscript(session.SyncOptions{
+					RootDir:          root,
+					TopicID:          prev.ID,
+					Agent:            agentName,
+					WatcherSessionID: watcherSessID,
+					AllowHeuristic:   true,
+				})
+				fmt.Printf("Checkpointed '%s' to %s: %s\n", prev.ID, chkID, checkpointMsg)
+			}
+		}
 	}
 
-	fmt.Printf("Switched active topic to: %s (%s)\n", target.ID, target.DisplayTitle())
+	if watcherSessID != "" && !globalSwitch {
+		switchedBinding, err := session.SwitchSessionBinding(root, watcherSessID, target.ID, target.FilePath)
+		if err != nil {
+			fmt.Printf("Error switching session topic: %v\n", err)
+			os.Exit(1)
+		}
+		tabAgent := agentName
+		if (tabAgent == "" || tabAgent == "cli") && switchedBinding != nil && switchedBinding.Agent != "" {
+			tabAgent = switchedBinding.Agent
+		}
+		if switchedBinding != nil {
+			if switchedBinding.PrevTranscriptPath != "" {
+				_ = session.SyncSessionFromTranscript(session.SyncOptions{
+					RootDir:           root,
+					TopicID:           target.ID,
+					Agent:             tabAgent,
+					TranscriptPath:    switchedBinding.PrevTranscriptPath,
+					WatcherSessionID:  watcherSessID,
+					AllowSharedSwitch: true,
+				})
+			} else {
+				_ = session.RecordSession(root, target.ID, session.SessionRecord{
+					SessionID: switchedBinding.SessionID,
+					ParentID:  switchedBinding.ParentSessionID,
+					TopicID:   target.ID,
+					Agent:     tabAgent,
+					Trigger:   "switch",
+					StartedAt: time.Now().UTC(),
+				})
+			}
+		}
+		_, _, muxMsg := mux.MoveCurrentTabToTopicGroup(root, target, tabAgent, nil)
+		fmt.Printf("Switched THIS session (%s) to topic: %s (%s)\n", watcherSessID, target.ID, target.DisplayTitle())
+		fmt.Printf("  Workspace:  %s\n", root)
+		fmt.Printf("  Topic File: %s\n", target.FilePath)
+		if muxMsg != "" {
+			fmt.Printf("  Mux Group:  %s\n", muxMsg)
+		}
+		fmt.Printf("  Sessions:   Previous topic keeps its existing session history.\n")
+		fmt.Printf("              Run /clear for a fresh transcript on '%s', or keep chatting here to also tag this session under '%s'.\n", target.ID, target.ID)
+		if strings.TrimSpace(checkpointMsg) == "" {
+			fmt.Println("  Tip:        Pass -m \"<summary>\" next time to checkpoint the previous topic before switching.")
+		}
+		return
+	}
+
+	if err := steering.SetActiveTopic(root, target); err != nil {
+		fmt.Printf("Error setting selected topic: %v\n", err)
+		os.Exit(1)
+	}
+	if watcherSessID != "" {
+		_, _ = session.SwitchSessionBinding(root, watcherSessID, target.ID, target.FilePath)
+	}
+
+	fmt.Printf("Selected topic: %s (%s)\n", target.ID, target.DisplayTitle())
+	fmt.Printf("  Workspace:  %s\n", root)
+	fmt.Printf("  Topic File: %s\n", target.FilePath)
+	if watcherSessID == "" && os.Getenv("WATCHER_TOPIC_PATH") != "" {
+		fmt.Println("  Note: $WATCHER_TOPIC_PATH is pinned in this shell and continues to override .watcher/active here.")
+	}
+}
+
+func isTopicNewBoolFlag(arg string) bool {
+	trimmed := strings.TrimLeft(arg, "-")
+	if idx := strings.IndexByte(trimmed, '='); idx != -1 {
+		trimmed = trimmed[:idx]
+	}
+	return trimmed == "no-switch" || trimmed == "global" || trimmed == "help" || trimmed == "h"
 }
 
 func cmdTopic() {
 	if len(os.Args) < 3 {
-		fmt.Println("Usage: watcher topic new <name> [--title \"Title\"] [--parent <id>]")
+		fmt.Println("Usage: watcher topic new <name> [--title \"Title\"] [--parent <id>] [--no-switch] [--global]")
 		return
 	}
 
@@ -188,6 +381,8 @@ func cmdTopic() {
 		title := fs.String("title", "", "Topic title (defaults to topic name)")
 		parent := fs.String("parent", "", "Parent topic ID for subtopics")
 		tagsStr := fs.String("tags", "", "Comma-separated tags")
+		noSwitch := fs.Bool("no-switch", false, "Create topic without switching active topic")
+		globalFlag := fs.Bool("global", false, "Update global .watcher/active even inside a running session")
 
 		args := os.Args[3:]
 		var flagArgs []string
@@ -196,7 +391,7 @@ func cmdTopic() {
 			arg := args[i]
 			if strings.HasPrefix(arg, "-") {
 				flagArgs = append(flagArgs, arg)
-				if !strings.Contains(arg, "=") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				if !strings.Contains(arg, "=") && !isTopicNewBoolFlag(arg) && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 					flagArgs = append(flagArgs, args[i+1])
 					i++
 				}
@@ -207,7 +402,7 @@ func cmdTopic() {
 
 		_ = fs.Parse(flagArgs)
 		if len(positional) < 1 {
-			fmt.Println("Usage: watcher topic new <name> [--title \"Title\"] [--parent <id>]")
+			fmt.Println("Usage: watcher topic new <name> [--title \"Title\"] [--parent <id>] [--no-switch] [--global]")
 			os.Exit(1)
 		}
 		name := positional[0]
@@ -230,9 +425,25 @@ func cmdTopic() {
 			os.Exit(1)
 		}
 
-		_ = steering.SetActiveTopic(root, top)
 		fmt.Printf("Created topic '%s' at %s\n", top.ID, top.FilePath)
-		fmt.Printf("Active topic set to '%s'\n", top.ID)
+		fmt.Printf("Workspace: %s\n", root)
+		if *noSwitch {
+			return
+		}
+		if watcherSessID := os.Getenv("WATCHER_SESSION_ID"); watcherSessID != "" && !*globalFlag {
+			_, _ = session.SwitchSessionBinding(root, watcherSessID, top.ID, top.FilePath)
+			fmt.Printf("Session (%s) now targets '%s' (other sessions unchanged)\n", watcherSessID, top.ID)
+			return
+		}
+		if *globalFlag {
+			_ = steering.SetActiveTopic(root, top)
+			if watcherSessID := os.Getenv("WATCHER_SESSION_ID"); watcherSessID != "" {
+				_, _ = session.SwitchSessionBinding(root, watcherSessID, top.ID, top.FilePath)
+			}
+			fmt.Printf("Selected global topic: '%s'\n", top.ID)
+			return
+		}
+		fmt.Printf("Use 'watcher launch --topic %s <agent>' or 'watcher switch --global %s' to activate it.\n", top.ID, top.ID)
 	}
 }
 
@@ -241,14 +452,25 @@ func cmdCheckpoint() {
 	msg := fs.String("m", "", "Checkpoint summary message")
 	completed := fs.String("completed", "", "Comma-separated completed tasks")
 	agent := fs.String("agent", "cli", "Agent name")
+	topicFlag := fs.String("topic", "", "Explicit topic ID to checkpoint")
 
 	_ = fs.Parse(os.Args[2:])
 
 	root := getRoot()
-	t, err := steering.GetActiveTopic(root)
-	if err != nil {
-		fmt.Println("Error: No active topic selected to checkpoint.")
-		os.Exit(1)
+	var t *topic.Topic
+	var err error
+	if *topicFlag != "" {
+		t, err = topic.FindTopicByID(root, *topicFlag)
+		if err != nil || t == nil {
+			fmt.Printf("Error: Topic '%s' not found.\n", *topicFlag)
+			os.Exit(1)
+		}
+	} else {
+		t, err = steering.GetActiveTopic(root)
+		if err != nil || t == nil {
+			fmt.Println("Error: No topic selected to checkpoint.")
+			os.Exit(1)
+		}
 	}
 
 	mut := checkpoint.NewMutator()
@@ -263,12 +485,14 @@ func cmdCheckpoint() {
 		os.Exit(1)
 	}
 
-	if os.Getenv("WATCHER_TOPIC_PATH") == "" {
-		_ = steering.SetActiveTopic(root, t)
-	}
-
-	// Sync latest session turns and recent messages from transcript
-	_ = session.SyncLatestSessionFromTranscript(root, t.ID, *agent, "")
+	// Sync matching session turns & messages from transcript without stealing other live sessions' transcripts
+	_ = session.SyncSessionFromTranscript(session.SyncOptions{
+		RootDir:          root,
+		TopicID:          t.ID,
+		Agent:            *agent,
+		WatcherSessionID: os.Getenv("WATCHER_SESSION_ID"),
+		AllowHeuristic:   true,
+	})
 
 	fmt.Printf("Checkpointed '%s' to %s: %s\n", t.ID, chkID, *msg)
 }
@@ -280,7 +504,8 @@ func cmdStatus() {
 	fmt.Println()
 	t, err := steering.GetActiveTopic(root)
 	if err != nil {
-		fmt.Println("No active topic")
+		fmt.Printf("Workspace:      %s\n", root)
+		fmt.Println("No topic selected")
 		return
 	}
 
@@ -290,6 +515,7 @@ func cmdStatus() {
 	}
 	liveCount := session.LiveSessionCounts(root)[t.ID]
 
+	fmt.Printf("Workspace:      %s\n", root)
 	fmt.Printf("Selected Topic: %s (%s)\n", t.ID, t.DisplayTitle())
 	fmt.Printf("Topic State:    %s\n", stateLabel)
 	fmt.Printf("Live Sessions:  %d running\n", liveCount)
@@ -309,6 +535,32 @@ type statuslineTelemetry struct {
 	ContextWindow struct {
 		UsedPercentage float64 `json:"used_percentage"`
 	} `json:"context_window"`
+}
+
+func resolveTelemetryTranscriptPath(rootDir, conversationID, sessionID string) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	claudeDir, claudeErr := session.GetClaudeProjectTranscriptsDir(rootDir)
+	for _, id := range []string{strings.TrimSpace(conversationID), strings.TrimSpace(sessionID)} {
+		if id == "" {
+			continue
+		}
+		for _, agySub := range []string{"antigravity", "antigravity-cli"} {
+			agyTranscript := filepath.Join(home, ".gemini", agySub, "brain", id, ".system_generated", "logs", "transcript.jsonl")
+			if _, statErr := os.Stat(agyTranscript); statErr == nil {
+				return agyTranscript
+			}
+		}
+		if claudeErr == nil {
+			claudeTranscript := filepath.Join(claudeDir, id+".jsonl")
+			if _, statErr := os.Stat(claudeTranscript); statErr == nil {
+				return claudeTranscript
+			}
+		}
+	}
+	return ""
 }
 
 func cmdStatusline() {
@@ -348,22 +600,72 @@ func cmdStatusline() {
 		root = searchDir
 	}
 
-	t, err := steering.GetActiveTopic(root)
-	if err != nil || t == nil {
+	watcherSessID := os.Getenv("WATCHER_SESSION_ID")
+	watcherTopicPath := os.Getenv("WATCHER_TOPIC_PATH")
+
+	if telemetry.TranscriptPath == "" {
+		telemetry.TranscriptPath = resolveTelemetryTranscriptPath(root, telemetry.ConversationID, telemetry.SessionID)
+	}
+
+	var t *topic.Topic
+	switchedPendingClear := false
+
+	if watcherSessID != "" || watcherTopicPath != "" {
+		t, _ = steering.GetActiveTopic(root)
+		if t != nil && telemetry.TranscriptPath != "" {
+			alreadyInTopic := session.TopicOwnsTranscript(root, t.ID, telemetry.TranscriptPath)
+			ownerTopic, _ := session.FindTopicOwningTranscript(root, telemetry.TranscriptPath)
+			allowShared := !alreadyInTopic && ownerTopic != "" && ownerTopic != t.ID &&
+				session.ShouldAllowSharedSwitchTranscript(root, t.ID, watcherSessID, telemetry.TranscriptPath)
+			if !alreadyInTopic && ownerTopic != "" && ownerTopic != t.ID && !allowShared {
+				// Pinned/switched session still holds prior topic's transcript until /clear or new turns arrive.
+				switchedPendingClear = true
+			} else {
+				_ = session.SyncSessionFromTranscript(session.SyncOptions{
+					RootDir:           root,
+					TopicID:           t.ID,
+					TranscriptPath:    telemetry.TranscriptPath,
+					WatcherSessionID:  watcherSessID,
+					AllowHeuristic:    false,
+					AllowSharedSwitch: allowShared,
+				})
+			}
+		}
+	} else {
+		// Unpinned external session: stay sticky to the topic that owns telemetry.TranscriptPath
+		// so another terminal running `watcher switch` does not hijack this session's transcript.
+		if telemetry.TranscriptPath != "" {
+			if ownerTopic, _ := session.FindTopicOwningTranscript(root, telemetry.TranscriptPath); ownerTopic != "" {
+				t, _ = topic.FindTopicByID(root, ownerTopic)
+			}
+		}
+		if t == nil {
+			t, _ = steering.GetActiveTopic(root)
+		}
+		if t != nil && telemetry.TranscriptPath != "" {
+			_ = session.SyncSessionFromTranscript(session.SyncOptions{
+				RootDir:        root,
+				TopicID:        t.ID,
+				TranscriptPath: telemetry.TranscriptPath,
+				AllowHeuristic: false,
+			})
+		}
+	}
+
+	if t == nil {
 		if !isPiped {
 			fmt.Print("[watcher: none]")
 		}
 		return
 	}
 
-	// If agy or claude supplied transcript_path in telemetry, sync it to sessions.jsonl
-	if telemetry.TranscriptPath != "" {
-		_ = session.SyncLatestSessionFromTranscript(root, t.ID, "", telemetry.TranscriptPath)
-	}
-
 	chkCount := len(t.Checkpoints)
 	if compact {
-		fmt.Printf("[%s | ⚡ %d]", t.ID, chkCount)
+		if switchedPendingClear {
+			fmt.Printf("[%s (run /clear) | ⚡ %d]", t.ID, chkCount)
+		} else {
+			fmt.Printf("[%s | ⚡ %d]", t.ID, chkCount)
+		}
 		return
 	}
 
@@ -393,6 +695,10 @@ func cmdStatusline() {
 	} else if telemetry.ContextWindow.UsedPercentage >= 40 {
 		hint = fmt.Sprintf("%s⚠️ Ctx %.0f%% — say \"checkpoint\" at your next milestone%s",
 			ansiAmber, telemetry.ContextWindow.UsedPercentage, ansiReset)
+	}
+	if switchedPendingClear {
+		hint = fmt.Sprintf("%s🔄 Switched to %s — run /clear for a fresh transcript%s",
+			ansiAmber, topicLabel, ansiReset)
 	}
 
 	theme.LoadThemePreference(root)
@@ -428,8 +734,11 @@ func cmdInstall() {
 
 func cmdLaunch() {
 	agent := "claude"
+	agentSet := false
 	spawnTab := false
 	topicOverride := ""
+	rootOverride := ""
+	muxOverride := ""
 	var extraArgs []string
 
 	args := os.Args[2:]
@@ -443,38 +752,52 @@ func cmdLaunch() {
 			i++
 		case strings.HasPrefix(arg, "--topic="):
 			topicOverride = strings.TrimPrefix(arg, "--topic=")
-		case i == 0 && !strings.HasPrefix(arg, "-"):
+		case arg == "--root" && i+1 < len(args):
+			rootOverride = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "--root="):
+			rootOverride = strings.TrimPrefix(arg, "--root=")
+		case arg == "--mux" && i+1 < len(args):
+			muxOverride = args[i+1]
+			i++
+		case strings.HasPrefix(arg, "--mux="):
+			muxOverride = strings.TrimPrefix(arg, "--mux=")
+		case !agentSet && !strings.HasPrefix(arg, "-"):
 			agent = arg
+			agentSet = true
 		default:
 			extraArgs = append(extraArgs, arg)
 		}
 	}
 
-	root := getRoot()
+	if muxOverride != "" {
+		_ = os.Setenv("WATCHER_MUX", muxOverride)
+	}
+
+	var root string
+	if rootOverride != "" {
+		root = filepath.Clean(rootOverride)
+		if err := os.Chdir(root); err != nil {
+			fmt.Printf("Error changing to workspace '%s': %v\n", root, err)
+			os.Exit(1)
+		}
+	} else {
+		root = getRoot()
+	}
+
 	var t *topic.Topic
 	if topicOverride != "" {
-		topics, _ := topic.ListTopics(root)
-		for _, top := range topics {
-			if top.ID == topicOverride {
-				t = top
-				break
-			}
-			for _, sub := range top.Subtopics {
-				if sub.ID == topicOverride {
-					t = sub
-					break
-				}
-			}
-		}
-		if t == nil {
-			fmt.Printf("Error: Topic '%s' not found.\n", topicOverride)
+		var err error
+		t, err = topic.FindTopicByID(root, topicOverride)
+		if err != nil || t == nil {
+			fmt.Printf("Error: Topic '%s' not found in workspace %s.\n", topicOverride, root)
 			os.Exit(1)
 		}
 	} else {
 		var err error
 		t, err = steering.GetActiveTopic(root)
 		if err != nil || t == nil {
-			fmt.Println("Error: No active topic selected. Run 'watcher switch <topic>' or create one first.")
+			fmt.Println("Error: No topic specified. Pass --topic <id> (e.g. 'watcher launch --topic alpha copilot') or run 'watcher' to pick one in the TUI.")
 			os.Exit(1)
 		}
 	}
@@ -489,21 +812,30 @@ func cmdLaunch() {
 		return
 	}
 
-	launchAgentInTerminal(root, t, agent, "cli-launch", extraArgs...)
+	launchAgentInTerminal(root, t, agent, "cli-launch", "", extraArgs...)
 }
 
 func cmdResume() {
 	root := getRoot()
 	t, err := steering.GetActiveTopic(root)
 	if err != nil || t == nil {
-		fmt.Println("Error: No active topic selected. Run 'watcher switch <topic>' first.")
+		fmt.Println("Error: No topic selected. Run 'watcher switch <topic>' first.")
 		os.Exit(1)
+	}
+
+	forceResume := false
+	wantID := ""
+	for _, arg := range os.Args[2:] {
+		if arg == "--force" || arg == "-f" {
+			forceResume = true
+		} else if !strings.HasPrefix(arg, "-") && wantID == "" {
+			wantID = arg
+		}
 	}
 
 	records, _ := session.ListSessions(root, t.ID)
 	var target *session.SessionRecord
-	if len(os.Args) > 2 {
-		wantID := os.Args[2]
+	if wantID != "" {
 		for i := range records {
 			if records[i].SessionID == wantID || records[i].NativeConversationID() == wantID {
 				target = &records[i]
@@ -514,19 +846,64 @@ func cmdResume() {
 		target = &records[len(records)-1]
 	}
 
+	if target != nil && !forceResume {
+		if live := session.FindLiveSession(root, target.SessionID); live != nil {
+			if live.MuxKind != "" {
+				if ok, msg := mux.FocusSession(mux.Kind(live.MuxKind), live.MuxWorkspaceID, live.MuxTabID, live.MuxPaneID, t.GroupID(), nil); ok {
+					fmt.Printf("%s (PID %d)\n", msg, live.PID)
+					return
+				}
+			}
+			fmt.Printf("Session '%s' is already running (PID %d). Switch to its terminal window (or pass --force to open another copy).\n", target.SessionID, live.PID)
+			return
+		}
+	}
+
+	resumeID := ""
+	if target != nil {
+		resumeID = target.SessionID
+	}
 	cmdName, args := session.BuildResumeCommandArgs(target)
-	launchAgentInTerminal(root, t, cmdName, "cli-resume", args...)
+	launchAgentInTerminal(root, t, cmdName, "cli-resume", resumeID, args...)
 }
 
-func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger string, args ...string) {
-	inGroupedTab := false
-	var cleanArgs []string
-	for _, a := range args {
-		if a == "--in-grouped-tab" {
-			inGroupedTab = true
+func withSessionEnv(base []string, topicID, topicPath, sessionID string) []string {
+	out := make([]string, 0, len(base)+3)
+	for _, entry := range base {
+		if strings.HasPrefix(entry, "WATCHER_TOPIC_ID=") ||
+			strings.HasPrefix(entry, "WATCHER_TOPIC_PATH=") ||
+			strings.HasPrefix(entry, "WATCHER_SESSION_ID=") {
 			continue
 		}
-		cleanArgs = append(cleanArgs, a)
+		out = append(out, entry)
+	}
+	return append(out,
+		fmt.Sprintf("WATCHER_TOPIC_ID=%s", topicID),
+		fmt.Sprintf("WATCHER_TOPIC_PATH=%s", topicPath),
+		fmt.Sprintf("WATCHER_SESSION_ID=%s", sessionID),
+	)
+}
+
+func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger string, resumeSessionID string, args ...string) {
+	inGroupedTab := false
+	var cleanArgs []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--in-grouped-tab":
+			inGroupedTab = true
+		case a == "--watcher-session-id" && i+1 < len(args):
+			if resumeSessionID == "" {
+				resumeSessionID = args[i+1]
+			}
+			i++
+		case strings.HasPrefix(a, "--watcher-session-id="):
+			if resumeSessionID == "" {
+				resumeSessionID = strings.TrimPrefix(a, "--watcher-session-id=")
+			}
+		default:
+			cleanArgs = append(cleanArgs, a)
+		}
 	}
 	args = cleanArgs
 
@@ -550,7 +927,11 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	// (or no sidebar workspace named after the topic group exists yet), automatically open the
 	// session inside the topic's sidebar group so all sessions for a topic/subtopic stay grouped!
 	if mux.ShouldRedirectToTopicGroup(root, t, nil, inGroupedTab) {
-		if kind, spawnErr := mux.SpawnGroupedTab(root, t, agent, nil, args...); spawnErr == nil {
+		spawnArgs := append([]string{}, args...)
+		if resumeSessionID != "" {
+			spawnArgs = append(spawnArgs, "--watcher-session-id="+resumeSessionID)
+		}
+		if kind, spawnErr := mux.SpawnGroupedTab(root, t, agent, nil, spawnArgs...); spawnErr == nil {
 			theme.LoadThemePreference(root)
 			logoBadge := theme.RenderInlineLogo()
 			fmt.Printf("\n%s: Opened '%s' inside %s sidebar group '%s' (topic: %s)\n", logoBadge, agent, kind, t.GroupID(), t.ID)
@@ -562,17 +943,36 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	mut := checkpoint.NewMutator()
 	_, _ = mut.CreateSnapshot(root, t)
 
-	isResume := strings.Contains(trigger, "resume")
+	isResume := strings.Contains(trigger, "resume") || resumeSessionID != ""
+	watcherSessionID := resumeSessionID
+	if watcherSessionID == "" {
+		watcherSessionID = session.NewSessionID()
+	}
+
 	if !isResume {
-		// Record new session in JSONL lineage ledger
+		// Record new session in JSONL lineage ledger with unique session ID and runtime environment
+		muxKind := string(mux.Detect(nil))
+		if muxKind == string(mux.KindNone) {
+			muxKind = "terminal"
+		}
 		_ = session.RecordSession(root, t.ID, session.SessionRecord{
-			SessionID: fmt.Sprintf("session-%d", time.Now().Unix()),
+			SessionID: watcherSessionID,
 			TopicID:   t.ID,
 			Agent:     agent,
+			MuxKind:   muxKind,
 			Trigger:   trigger,
 			StartedAt: time.Now().UTC(),
 		})
 	}
+
+	_ = session.SaveSessionBinding(root, session.SessionBinding{
+		RootSessionID: watcherSessionID,
+		SessionID:     watcherSessionID,
+		TopicID:       t.ID,
+		TopicPath:     t.FilePath,
+		Agent:         agent,
+		PID:           os.Getpid(),
+	})
 
 	theme.LoadThemePreference(root)
 	logoBadge := theme.RenderInlineLogo()
@@ -593,7 +993,8 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	} else {
 		fmt.Printf("\n%s: Handing over terminal to %s...\n", logoBadge, cmdDisplay)
 	}
-	fmt.Printf("  Active Topic:  %s (%s)\n", t.ID, t.DisplayTitle())
+	fmt.Printf("  Workspace:     %s\n", root)
+	fmt.Printf("  Topic:         %s (%s)\n", t.ID, t.DisplayTitle())
 	fmt.Printf("  Sidebar Group: %s", t.GroupID())
 	if muxEntry != nil && muxEntry.MuxKind != mux.KindNone {
 		fmt.Printf(" (%s sidebar • %d grouped session(s))", muxEntry.MuxKind, len(muxEntry.WorkspaceIDs))
@@ -609,13 +1010,14 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	cmd.Env = append(os.Environ(),
-		fmt.Sprintf("WATCHER_TOPIC_ID=%s", t.ID),
-		fmt.Sprintf("WATCHER_TOPIC_PATH=%s", t.FilePath),
-	)
+	cmd.Env = withSessionEnv(os.Environ(), t.ID, t.FilePath, watcherSessionID)
 
-	stopLive := session.StartLiveSession(root, t.ID, agent)
-	defer stopLive()
+	stopLive := session.StartLiveSessionWithID(root, t.ID, agent, watcherSessionID)
+	cleanupSession := func() {
+		stopLive()
+		_ = session.RemoveSessionBinding(root, watcherSessionID)
+	}
+	defer cleanupSession()
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
@@ -623,7 +1025,7 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	go func() {
 		select {
 		case <-sigCh:
-			stopLive()
+			cleanupSession()
 		case <-sigDone:
 		}
 	}()
@@ -633,8 +1035,21 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	close(sigDone)
 	stopLive()
 
+	finalTopicID := t.ID
+	if b, err := session.LoadSessionBinding(root, watcherSessionID); err == nil && b != nil && b.TopicID != "" {
+		finalTopicID = b.TopicID
+	}
+
 	// Sync real conversation turns & messages from agent transcript after session exits
-	_ = session.SyncLatestSessionFromTranscript(root, t.ID, agent, "")
+	_ = session.SyncSessionFromTranscript(session.SyncOptions{
+		RootDir:          root,
+		TopicID:          finalTopicID,
+		Agent:            agent,
+		WatcherSessionID: watcherSessionID,
+		AllowHeuristic:   true,
+	})
+	cleanupSession()
+
 	fmt.Println(strings.Repeat("─", 64))
 	if runErr != nil {
 		fmt.Printf("%s: %s session ended with: %v\n", logoBadge, agent, runErr)
@@ -648,16 +1063,19 @@ func printHelp() {
 	fmt.Println(theme.RenderBannerLogo())
 	fmt.Println(`
 USAGE:
-  watcher                    Launch interactive TUI Cockpit
-  watcher init               Initialize .watcher and static AGENTS.md in current dir
-  watcher current            Print active topic ID
-  watcher switch <topic-id>  Switch active topic without dirtying Git
-  watcher launch [agent]     Launch AI agent in terminal with active topic context (e.g. claude, agy, gemini)
-  watcher resume [id]        Resume latest or specified past AI session
-  watcher topic new <name>   Create a new topic or subtopic
-  watcher checkpoint -m ".." Append a checkpoint to the active topic
-  watcher status             Show current topic status
-  watcher statusline         Print fast single-line status for tmux/cmux/agy/claude
+  watcher                            Launch interactive TUI Cockpit
+  watcher demo [--keep] [--no-tui]   Test-drive Watcher in an isolated temp playground (zero setup changes)
+  watcher init                       Initialize .watcher and static AGENTS.md in current dir
+  watcher current                    Print selected topic ID
+  watcher switch [--session <id> | --global | --none] [-m "summary"] <id>
+                                     Switch topic for current/given session, set global .watcher/active, or clear (--none)
+  watcher launch [--topic <id>] [--mux <name>] [agent]
+                                     Launch AI agent in terminal with topic context (claude, agy, gemini, codex, copilot)
+  watcher resume [--force] [id]      Focus running session or resume latest/specified past AI session
+  watcher topic new <name>           Create a new topic or subtopic
+  watcher checkpoint [--topic <id>]  Append a checkpoint to the selected or specified topic
+  watcher status                     Show workspace and selected topic status
+  watcher statusline                 Print fast single-line status for tmux/cmux/agy/claude
   watcher install --global   Install steering rules into Claude, Antigravity, and Codex
   watcher version            Print watcher version`)
 }

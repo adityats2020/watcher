@@ -367,6 +367,10 @@ func TestTUILaunchExitsTUIForTerminalTakeover(t *testing.T) {
 	tempDir := setupTestWorkspace(t)
 	defer os.RemoveAll(tempDir)
 
+	for _, envKey := range []string{"WMUX_WORKSPACE_ID", "WMUX_SURFACE_ID", "WMUX_PTY_ID", "CMUX_WORKSPACE_ID", "HERDR_ENV", "HERDR_WORKSPACE_ID", "TMUX", "WATCHER_MUX"} {
+		t.Setenv(envKey, "")
+	}
+
 	m, err := ui.NewModel(tempDir)
 	if err != nil {
 		t.Fatalf("NewModel failed: %v", err)
@@ -568,6 +572,64 @@ func TestTUIFooterWrapsOnNarrowWindowAndShowsArchive(t *testing.T) {
 	m.ToastMsg = ""
 	if archivedView := m.View(); !strings.Contains(archivedView, "[a] Restore") {
 		t.Errorf("expected footer to show '[a] Restore' when archived topic is selected, got:\n%s", archivedView)
+	}
+}
+
+func TestTUIEnterOnLiveSessionFocusesInsteadOfDuplicating(t *testing.T) {
+	tempDir := setupTestWorkspace(t)
+	defer os.RemoveAll(tempDir)
+
+	for _, envKey := range []string{"WMUX_WORKSPACE_ID", "WMUX_SURFACE_ID", "WMUX_PTY_ID", "CMUX_WORKSPACE_ID", "HERDR_ENV", "HERDR_WORKSPACE_ID", "TMUX", "WATCHER_MUX"} {
+		t.Setenv(envKey, "")
+	}
+
+	sessID := "session-1795009999-1-abcd"
+	if err := session.RecordSession(tempDir, "auth-system", session.SessionRecord{
+		SessionID: sessID,
+		TopicID:   "auth-system",
+		Agent:     "claude",
+		Turns:     3,
+	}); err != nil {
+		t.Fatalf("RecordSession: %v", err)
+	}
+
+	stopLive := session.StartLiveSessionWithID(tempDir, "auth-system", "claude", sessID)
+	defer stopLive()
+
+	m, err := ui.NewModel(tempDir)
+	if err != nil {
+		t.Fatalf("NewModel failed: %v", err)
+	}
+
+	sessIdx := -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeSession && itm.SessionRec != nil && itm.SessionRec.SessionID == sessID {
+			sessIdx = i
+			if !itm.IsLiveSession {
+				t.Errorf("expected session item to have IsLiveSession=true while lock is active")
+			}
+			if rendered := ui.RenderTreeItem(itm, false, 80); !strings.Contains(rendered, "● LIVE") {
+				t.Errorf("expected live session row to display '● LIVE', got %q", rendered)
+			}
+			break
+		}
+	}
+	if sessIdx == -1 {
+		t.Fatalf("expected live session item in unified tree")
+	}
+
+	m.SelectedIdx = sessIdx
+	newM, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+
+	if cmd != nil {
+		t.Errorf("expected Enter on already-running session NOT to quit TUI or spawn duplicate (got non-nil cmd)")
+	}
+	if m.PendingLaunch != nil {
+		t.Errorf("expected PendingLaunch to be nil when session is already running, got %+v", m.PendingLaunch)
+	}
+	if !strings.Contains(m.ToastMsg, "already running") {
+		t.Errorf("expected toast explaining session is already running, got %q", m.ToastMsg)
 	}
 }
 

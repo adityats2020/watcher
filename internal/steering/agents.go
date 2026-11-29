@@ -19,7 +19,7 @@ const StaticAgentsMarkdown = `# AGENTS.md
 This repository uses **Watcher** (` + "`watcher`" + `) to maintain an evergreen, hierarchical Knowledge Base of topics, subtopics, Architectural Decision Records (MADRs), and session checkpoints.
 
 ### 1. Context Orientation (Read Before Executing Tasks)
-1. Check if environment variable ` + "`$WATCHER_TOPIC_PATH`" + ` is set; otherwise read ` + "`.watcher/active/topic.md`" + `.
+1. Run ` + "`watcher current --path`" + ` first (especially after ` + "`/clear`" + ` or ` + "`watcher switch`" + `) to resolve this session's exact topic file; if unavailable, check ` + "`$WATCHER_TOPIC_PATH`" + ` or read ` + "`.watcher/active/topic.md`" + `.
 2. Before making architectural changes or writing code, read the active ` + "`topic.md`" + ` to understand:
    - **Section 1 (Goal & Requirements)**: Current scope and acceptance criteria.
    - **Section 2 (Architectural Decisions / MADR)**: Existing technical constraints and decisions (` + "`Context`" + `, ` + "`Decision`" + `, ` + "`Consequences`" + `).
@@ -33,12 +33,13 @@ Users rarely memorize CLI flags—execute these commands automatically when the 
   ` + "```bash\n  watcher checkpoint -m \"<concise summary of work and decisions>\" --completed \"<task substring>\" --agent \"<agent-name>\"\n  ```" + `
 - **Create a new topic or subtopic** (single string name; slug is auto-generated):
   ` + "```bash\n  watcher topic new \"<Topic Name>\"\n  watcher topic new \"<Subtopic Name>\" --parent <parent-topic-id>\n  ```" + `
-- **Switch active topic** (zero-diff symlink/junction update):
-  ` + "```bash\n  watcher switch <topic-id>\n  ```" + `
+- **Switch topic** (session-scoped inside Watcher sessions; pass ` + "`-m \"...\"`" + ` to checkpoint the previous topic first, or ` + "`--global`" + ` to update ` + "`.watcher/active`" + `):
+  ` + "```bash\n  watcher switch <topic-id> -m \"<brief summary of work completed>\"\n  ```" + `
+  Then run ` + "`/clear`" + ` (or ` + "`/new`" + ` in Codex/Copilot) or launch a fresh session so the previous conversation stays exclusively under the old topic.
 
 ### 3. MADR & Hygiene Rules
 - **Record New Decisions**: When an architectural choice is made during a session, append a new ` + "`### ADR-XXX: <Title>`" + ` block under ` + "`## 2. Architectural Decisions (MADR)`" + ` in the active ` + "`topic.md`" + `.
-- **Never Dirty Git Steering Files**: Never hardcode active topic content into ` + "`AGENTS.md`" + ` or ` + "`CLAUDE.md`" + `. Always read and update ` + "`.watcher/active/topic.md`" + ` (or ` + "`$WATCHER_TOPIC_PATH`" + `).
+- **Never Dirty Git Steering Files**: Never hardcode active topic content into ` + "`AGENTS.md`" + ` or ` + "`CLAUDE.md`" + `. Always read and update the topic file returned by ` + "`watcher current --path`" + ` (or ` + "`$WATCHER_TOPIC_PATH`" + ` / ` + "`.watcher/active/topic.md`" + `).
 <!-- WATCHER_STATIC_HEADER_END -->
 `
 
@@ -47,16 +48,16 @@ const ClaudePointerContent = `# CLAUDE.md
 See [AGENTS.md](AGENTS.md) for the Watcher Topic Protocol and workspace rules.
 
 ## Quick Reference for Claude Code
-1. **Read Active Topic First**: Check ` + "`$WATCHER_TOPIC_PATH`" + ` or read ` + "`.watcher/active/topic.md`" + ` at the start of every session or after ` + "`/clear`" + `.
+1. **Read Active Topic First**: Run ` + "`watcher current --path`" + ` (or check ` + "`$WATCHER_TOPIC_PATH`" + `, falling back to ` + "`.watcher/active/topic.md`" + `) at the start of every session or after ` + "`/clear`" + `.
 2. **Checkpoint Milestones**: Run ` + "`watcher checkpoint -m \"<summary>\" --completed \"<task>\" --agent \"claude-code\"`" + ` when completing tasks or before context compaction.
 3. **Create Subtopics for Tangents**: Run ` + "`watcher topic new \"<Subtopic Name>\" --parent <active-topic-id>`" + ` when branching into a sub-problem.
 `
 
 const GeminiRuleContent = `# Antigravity Watcher Steering Rule
 
-See [AGENTS.md](../../AGENTS.md) and ` + "`.watcher/active/topic.md`" + ` for active topic objectives, MADR architectural decisions, and checkpoint history.
+See [AGENTS.md](../../AGENTS.md) for the Watcher Topic Protocol and workspace rules.
 
-- Always read ` + "`.watcher/active/topic.md`" + ` (or ` + "`$WATCHER_TOPIC_PATH`" + `) before executing tasks.
+- Run ` + "`watcher current --path`" + ` first (or check ` + "`$WATCHER_TOPIC_PATH`" + `, falling back to ` + "`.watcher/active/topic.md`" + `), especially after ` + "`/clear`" + ` or ` + "`watcher switch`" + `, and read that topic file before executing tasks.
 - Record milestones with ` + "`watcher checkpoint -m \"<summary>\" --completed \"<task>\" --agent \"antigravity-agy\"`" + `.
 `
 
@@ -65,7 +66,7 @@ const GeminiPointerContent = `# GEMINI.md
 See [AGENTS.md](AGENTS.md) for the Watcher Topic Protocol and workspace rules.
 
 ## Quick Reference for Gemini CLI
-1. **Read Active Topic First**: Check ` + "`$WATCHER_TOPIC_PATH`" + ` or read ` + "`.watcher/active/topic.md`" + ` at the start of every session.
+1. **Read Active Topic First**: Run ` + "`watcher current --path`" + ` (or check ` + "`$WATCHER_TOPIC_PATH`" + `, falling back to ` + "`.watcher/active/topic.md`" + `) at the start of every session or after ` + "`/clear`" + `.
 2. **Checkpoint Milestones**: Run ` + "`watcher checkpoint -m \"<summary>\" --completed \"<task>\" --agent \"gemini\"`" + ` when completing tasks.
 3. **Create Subtopics for Tangents**: Run ` + "`watcher topic new \"<Subtopic Name>\" --parent <active-topic-id>`" + ` when branching into a sub-problem.
 `
@@ -75,7 +76,7 @@ const CopilotPointerContent = `# Copilot Instructions
 See [AGENTS.md](../AGENTS.md) for the Watcher Topic Protocol and workspace rules.
 
 ## Quick Reference for GitHub Copilot CLI
-1. **Read Active Topic First**: Check ` + "`$WATCHER_TOPIC_PATH`" + ` or read ` + "`.watcher/active/topic.md`" + ` at the start of every session.
+1. **Read Active Topic First**: Run ` + "`watcher current --path`" + ` (or check ` + "`$WATCHER_TOPIC_PATH`" + `, falling back to ` + "`.watcher/active/topic.md`" + `) at the start of every session or after ` + "`/clear`" + `.
 2. **Checkpoint Milestones**: Run ` + "`watcher checkpoint -m \"<summary>\" --completed \"<task>\" --agent \"copilot\"`" + ` when completing tasks.
 3. **Create Subtopics for Tangents**: Run ` + "`watcher topic new \"<Subtopic Name>\" --parent <active-topic-id>`" + ` when branching into a sub-problem.
 `

@@ -8,8 +8,27 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/adityats2020/watcher/internal/session"
 	"github.com/adityats2020/watcher/internal/topic"
 )
+
+// ClearActiveTopic removes .watcher/active and .watcher/active.target so plain
+// sessions in the workspace run untagged without a workspace-wide default topic.
+func ClearActiveTopic(rootDir string) error {
+	activeLink := filepath.Join(rootDir, ".watcher", "active")
+	_ = os.Remove(activeLink)
+	if runtime.GOOS == "windows" {
+		_ = exec.Command("cmd", "/c", "rmdir", activeLink).Run()
+	}
+	if fi, err := os.Lstat(activeLink); err == nil && fi.IsDir() && fi.Mode()&os.ModeSymlink == 0 {
+		_ = os.RemoveAll(activeLink)
+	}
+	targetRef := filepath.Join(rootDir, ".watcher", "active.target")
+	if err := os.Remove(targetRef); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
 
 // SetActiveTopic points .watcher/active to the target topic directory.
 func SetActiveTopic(rootDir string, t *topic.Topic) error {
@@ -17,14 +36,7 @@ func SetActiveTopic(rootDir string, t *topic.Topic) error {
 	targetDir := filepath.Dir(t.FilePath)
 
 	// Clean up existing symlink/junction/folder
-	_ = os.Remove(activeLink)
-	if runtime.GOOS == "windows" {
-		// Remove Windows junction if it exists
-		_ = exec.Command("cmd", "/c", "rmdir", activeLink).Run()
-	}
-	if fi, err := os.Lstat(activeLink); err == nil && fi.IsDir() && fi.Mode()&os.ModeSymlink == 0 {
-		_ = os.RemoveAll(activeLink)
-	}
+	_ = ClearActiveTopic(rootDir)
 
 	// Record active target in a fallback reference file for maximum compatibility
 	targetRef := filepath.Join(rootDir, ".watcher", "active.target")
@@ -70,9 +82,19 @@ func SetActiveTopic(rootDir string, t *topic.Topic) error {
 	return nil
 }
 
-// GetActiveTopic inspects .watcher/active or .watcher/active.target to find the current topic.
+// GetActiveTopic resolves the current topic in priority order:
+// session-scoped binding ($WATCHER_SESSION_ID) -> $WATCHER_TOPIC_PATH -> .watcher/active.target -> .watcher/active/topic.md.
 func GetActiveTopic(rootDir string) (*topic.Topic, error) {
-	// First check environment variable override (for multi-pane isolation)
+	// 1. Check session-scoped binding override (isolates parallel sessions & in-session switches)
+	if sessID := os.Getenv("WATCHER_SESSION_ID"); sessID != "" {
+		if b, err := session.LoadSessionBinding(rootDir, sessID); err == nil && b.TopicPath != "" {
+			if _, statErr := os.Stat(b.TopicPath); statErr == nil {
+				return topic.ParseTopicFile(b.TopicPath)
+			}
+		}
+	}
+
+	// 2. Check environment variable override (for launch-time pane isolation)
 	if envPath := os.Getenv("WATCHER_TOPIC_PATH"); envPath != "" {
 		if _, err := os.Stat(envPath); err == nil {
 			return topic.ParseTopicFile(envPath)

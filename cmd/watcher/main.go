@@ -905,7 +905,7 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 			cleanArgs = append(cleanArgs, a)
 		}
 	}
-	args = cleanArgs
+	args = injectAgentPermissionArgs(agent, cleanArgs)
 
 	execPath, err := exec.LookPath(agent)
 	if err != nil {
@@ -1055,6 +1055,25 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 		fmt.Printf("%s: %s session completed cleanly. Knowledge base refreshed.\n", logoBadge, agent)
 	}
 	fmt.Printf("%s: Returned to shell.\n", logoBadge)
+}
+
+// injectAgentPermissionArgs pre-approves scoped `watcher` CLI commands for agents
+// that support per-command tool-allow flags (e.g. GitHub Copilot CLI) so topic,
+// checkpoint, and switch commands do not trigger confirmation prompts.
+func injectAgentPermissionArgs(agent string, args []string) []string {
+	base := strings.ToLower(strings.TrimSuffix(filepath.Base(agent), filepath.Ext(agent)))
+	if base != "copilot" {
+		return args
+	}
+	for _, a := range args {
+		if a == "--allow-all" || a == "--allow-all-tools" || a == "--yolo" || strings.Contains(a, "shell(watcher") {
+			return args
+		}
+	}
+	out := make([]string, 0, len(args)+2)
+	out = append(out, args...)
+	out = append(out, "--allow-tool", "shell(watcher:*)")
+	return out
 }
 
 func printHelp() {

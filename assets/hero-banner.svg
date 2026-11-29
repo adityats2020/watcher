@@ -37,17 +37,14 @@
       <rect x="0" y="0" width="128" height="32" rx="6" fill="#1E1E1C" stroke="#FF5500" stroke-width="1.5"/>
       <text x="14" y="21" fill="#F4F0EA">● Claude Code</text>
 
-      <rect x="140" y="0" width="148" height="32" rx="6" fill="#1E1E1C" stroke="#E09F3E" stroke-width="1.5"/>
-      <text x="154" y="21" fill="#F4F0EA">● Antigravity agy</text>
+      <rect x="142" y="0" width="148" height="32" rx="6" fill="#1E1E1C" stroke="#E09F3E" stroke-width="1.5"/>
+      <text x="156" y="21" fill="#F4F0EA">● Antigravity agy</text>
 
-      <rect x="300" y="0" width="120" height="32" rx="6" fill="#1E1E1C" stroke="#74B49B" stroke-width="1.5"/>
-      <text x="314" y="21" fill="#F4F0EA">● Gemini CLI</text>
+      <rect x="304" y="0" width="114" height="32" rx="6" fill="#1E1E1C" stroke="#A8A49C" stroke-width="1.5"/>
+      <text x="318" y="21" fill="#F4F0EA">● Codex CLI</text>
 
-      <rect x="432" y="0" width="114" height="32" rx="6" fill="#1E1E1C" stroke="#A8A49C" stroke-width="1.5"/>
-      <text x="446" y="21" fill="#F4F0EA">● Codex CLI</text>
-
-      <rect x="558" y="0" width="124" height="32" rx="6" fill="#1E1E1C" stroke="#D4E157" stroke-width="1.5"/>
-      <text x="572" y="21" fill="#F4F0EA">● Copilot CLI</text>
+      <rect x="432" y="0" width="124" height="32" rx="6" fill="#1E1E1C" stroke="#D4E157" stroke-width="1.5"/>
+      <text x="446" y="21" fill="#F4F0EA">● Copilot CLI</text>
     </g>
 
     <!-- Multiplexer Grouping Row -->

@@ -2,8 +2,10 @@
 
 [![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-10B981?style=flat-square)](LICENSE)
 
-**Stop hoarding 20 terminal tabs out of fear of losing a session.**  
-Organize every **Claude Code**, **Antigravity (`agy`)**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
+**Stop hoarding 20 terminal tabs out of fear of losing a session—or burning tokens to context rot.**  
+A keyboard-first **context & session management** cockpit that organizes every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
+
+<!-- TODO: Paste your 25s demo video URL (drag-and-drop .mp4 into a GitHub issue/PR) or ![Watcher Demo](assets/demo.gif) here -->
 
 ---
 
@@ -143,12 +145,16 @@ watcher demo
 - Pass `watcher demo --no-tui` to scaffold the playground and print its path without immediately opening the TUI.
 
 ### 1. Install
-Install with Go, download a prebuilt binary from [GitHub Releases](https://github.com/adityats2020/watcher/releases), or build from source:
+Download a prebuilt binary (no Go required), install with Go, or build from source:
+
+- **Option A — Prebuilt Binary (Fastest, no Go required):**  
+  Download the latest archive for macOS, Linux, or Windows from [GitHub Releases](https://github.com/adityats2020/watcher/releases) and place `watcher` (or `watcher.exe`) on your `PATH`.
+
 ```bash
-# Option A: Go install (requires Go 1.22+)
+# Option B: Go install (requires Go 1.22+)
 go install github.com/adityats2020/watcher/cmd/watcher@latest
 
-# Option B: Build from source
+# Option C: Build from source
 git clone https://github.com/adityats2020/watcher.git
 cd watcher
 go install ./cmd/watcher

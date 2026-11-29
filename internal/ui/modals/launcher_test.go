@@ -38,8 +38,8 @@ func TestLauncherModalRender(t *testing.T) {
 	if !strings.Contains(rendered, "Antigravity CLI") {
 		t.Errorf("missing Antigravity CLI agent option")
 	}
-	if !strings.Contains(rendered, "Google Gemini CLI") {
-		t.Errorf("missing Google Gemini CLI agent option")
+	if !strings.Contains(rendered, "OpenAI Codex CLI") {
+		t.Errorf("missing OpenAI Codex CLI agent option")
 	}
 	if !strings.Contains(rendered, "Ready") && !strings.Contains(rendered, "Not Found") {
 		t.Errorf("missing availability badge")
@@ -72,11 +72,11 @@ func TestLauncherBuildCommand(t *testing.T) {
 		t.Errorf("expected command 'agy', got %v", cmdAgy.Args)
 	}
 
-	// Selection 2: Gemini
+	// Selection 2: OpenAI Codex
 	modal.SelectedIdx = 2
-	cmdGem := modal.BuildCommand("/test/dir")
-	if len(cmdGem.Args) < 1 || !strings.Contains(cmdGem.Args[0], "gemini") {
-		t.Errorf("expected command 'gemini', got %v", cmdGem.Args)
+	cmdCodex := modal.BuildCommand("/test/dir")
+	if len(cmdCodex.Args) < 1 || !strings.Contains(cmdCodex.Args[0], "codex") {
+		t.Errorf("expected command 'codex', got %v", cmdCodex.Args)
 	}
 }
 

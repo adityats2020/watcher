@@ -913,8 +913,6 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 		switch agent {
 		case "claude":
 			fmt.Println("To install Claude Code, run: npm install -g @anthropic-ai/claude-code")
-		case "gemini":
-			fmt.Println("To install Gemini CLI, run: npm install -g @google/gemini-cli")
 		case "codex":
 			fmt.Println("To install OpenAI Codex CLI, run: npm install -g @openai/codex")
 		case "copilot":
@@ -1070,7 +1068,7 @@ USAGE:
   watcher switch [--session <id> | --global | --none] [-m "summary"] <id>
                                      Switch topic for current/given session, set global .watcher/active, or clear (--none)
   watcher launch [--topic <id>] [--mux <name>] [agent]
-                                     Launch AI agent in terminal with topic context (claude, agy, gemini, codex, copilot)
+                                     Launch AI agent in terminal with topic context (claude, agy, codex, copilot)
   watcher resume [--force] [id]      Focus running session or resume latest/specified past AI session
   watcher topic new <name>           Create a new topic or subtopic
   watcher checkpoint [--topic <id>]  Append a checkpoint to the selected or specified topic

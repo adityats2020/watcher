@@ -145,9 +145,9 @@ func TestInstallGlobalRulesIsolatedHome(t *testing.T) {
 		filepath.Join(fakeHome, ".claude", "rules", "watcher.md"),
 		filepath.Join(fakeHome, ".claude", "skills", "watcher", "SKILL.md"),
 		filepath.Join(fakeHome, ".gemini", "antigravity", "rules", "watcher.md"),
-		filepath.Join(fakeHome, ".gemini", "GEMINI.md"),
 		filepath.Join(fakeHome, ".codex", "instructions.md"),
 		filepath.Join(fakeHome, ".codex", "AGENTS.md"),
+		filepath.Join(fakeHome, ".codex", "rules", "watcher.rules"),
 		filepath.Join(fakeHome, ".claude", "settings.json"),
 		filepath.Join(fakeHome, ".gemini", "antigravity-cli", "settings.json"),
 	}

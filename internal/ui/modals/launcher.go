@@ -38,12 +38,6 @@ var DefaultAgents = []AgentOption{
 		Args:        []string{},
 	},
 	{
-		Name:        "Google Gemini CLI (gemini)",
-		Description: "Official Google Gemini terminal assistant",
-		Command:     "gemini",
-		Args:        []string{},
-	},
-	{
 		Name:        "OpenAI Codex CLI (codex)",
 		Description: "OpenAI terminal coding agent (@openai/codex)",
 		Command:     "codex",

@@ -383,22 +383,25 @@ func extractMessageFromRaw(raw map[string]interface{}) *SessionMessage {
 func FormatSessionMarkdown(topicTitle string, rec *SessionRecord, messages []SessionMessage) string {
 	var sb strings.Builder
 
-	sb.WriteString(fmt.Sprintf("# 🕒 Session: `%s`\n\n", rec.SessionID))
+	sb.WriteString(fmt.Sprintf("## 🕒 Session: `%s`\n\n", rec.SessionID))
 
+	agentMeta := fmt.Sprintf("%s · `%s`", topicTitle, rec.Agent)
+	if rec.Turns > 0 {
+		agentMeta += fmt.Sprintf(" · %d turns", rec.Turns)
+	}
 	sb.WriteString("| Property | Details |\n")
 	sb.WriteString("| :--- | :--- |\n")
-	sb.WriteString(fmt.Sprintf("| **Topic** | %s |\n", topicTitle))
-	sb.WriteString(fmt.Sprintf("| **Agent** | `%s` |\n", rec.Agent))
+	sb.WriteString(fmt.Sprintf("| **Topic / Agent** | %s |\n", agentMeta))
 	if rec.MuxKind != "" {
 		sb.WriteString(fmt.Sprintf("| **Environment** | %s |\n", rec.MuxKind))
 	}
 	if !rec.StartedAt.IsZero() {
-		sb.WriteString(fmt.Sprintf("| **Started** | %s |\n", rec.StartedAt.Format("2006-01-02 15:04:05")))
-	}
-	if rec.Turns > 0 {
-		sb.WriteString(fmt.Sprintf("| **Turns** | %d turns |\n", rec.Turns))
-	}
-	if rec.ParentID != "" {
+		started := rec.StartedAt.Format("2006-01-02 15:04")
+		if rec.ParentID != "" {
+			started += fmt.Sprintf(" (parent `%s`)", rec.ParentID)
+		}
+		sb.WriteString(fmt.Sprintf("| **Started** | %s |\n", started))
+	} else if rec.ParentID != "" {
 		sb.WriteString(fmt.Sprintf("| **Parent Lineage** | `%s` (/clear ancestor) |\n", rec.ParentID))
 	}
 	if rec.Summary != "" {
@@ -406,14 +409,12 @@ func FormatSessionMarkdown(topicTitle string, rec *SessionRecord, messages []Ses
 	}
 	cmdName, resumeArgs := BuildResumeCommandArgs(rec)
 	resumeCmdStr := strings.TrimSpace(cmdName + " " + strings.Join(resumeArgs, " "))
-	sb.WriteString(fmt.Sprintf("| **Resume Action** | Press `Enter` (`%s`) |\n", resumeCmdStr))
-	sb.WriteString("\n> 💡 **Press `Enter` on this session to resume it directly in your terminal.**\n\n---\n\n")
+	sb.WriteString(fmt.Sprintf("| **Resume** | `Enter` (`%s`) |\n\n", resumeCmdStr))
 
-	sb.WriteString("## 💬 Recent Conversation Messages\n\n")
+	sb.WriteString("### 💬 Recent Messages\n\n")
 
 	if len(messages) == 0 {
-		sb.WriteString("*No message transcript recorded for this session yet.*\n\n")
-		sb.WriteString("When an AI agent runs in this topic, its prompt and response turns will be displayed here.\n")
+		sb.WriteString("*No message transcript recorded for this session yet.*\n")
 		return sb.String()
 	}
 
@@ -421,22 +422,21 @@ func FormatSessionMarkdown(topicTitle string, rec *SessionRecord, messages []Ses
 		var roleBadge string
 		switch strings.ToLower(m.Role) {
 		case "user":
-			roleBadge = "### 👤 User"
+			roleBadge = "**👤 User**"
 		case "assistant":
-			roleBadge = fmt.Sprintf("### 🤖 Assistant (%s)", rec.Agent)
+			roleBadge = fmt.Sprintf("**🤖 Assistant (%s)**", rec.Agent)
 		case "tool":
-			roleBadge = "### ⚡ Tool Action"
+			roleBadge = "**⚡ Tool**"
 		default:
-			roleBadge = fmt.Sprintf("### ◈ %s", strings.Title(m.Role))
+			roleBadge = fmt.Sprintf("**◈ %s**", strings.Title(m.Role))
 		}
 
 		if m.Timestamp != "" {
 			roleBadge += fmt.Sprintf(" `[%s]`", m.Timestamp)
 		}
 
-		sb.WriteString(roleBadge + "\n\n")
-		sb.WriteString(m.Content + "\n\n")
-		sb.WriteString("---\n\n")
+		sb.WriteString(roleBadge + "\n")
+		sb.WriteString(strings.TrimSpace(m.Content) + "\n\n")
 	}
 
 	return sb.String()

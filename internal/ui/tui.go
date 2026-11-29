@@ -176,7 +176,7 @@ func (m *Model) refreshPreview() {
 			} else if recCopy.MuxKind != "" {
 				recCopy.MuxKind = fmt.Sprintf("`%s`", recCopy.MuxKind)
 			}
-			messages, _ := session.GetRecentMessages(m.RootDir, item.Topic.ID, recCopy.SessionID, 8)
+			messages, _ := session.GetRecentMessages(m.RootDir, item.Topic.ID, recCopy.SessionID, 20)
 			markdown := session.FormatSessionMarkdown(item.Topic.DisplayTitle(), &recCopy, messages)
 
 			rendered, err := m.GlamourRender.Render(markdown)
@@ -289,6 +289,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.LiveRefreshTick++
 		if m.LiveRefreshTick >= 3 {
 			m.LiveRefreshTick = 0
+			if freshTopics, err := topic.ListTopics(m.RootDir); err == nil {
+				m.Topics = freshTopics
+			}
 			m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
 			if len(m.TreeItems) == 0 {
 				m.SelectedIdx = 0

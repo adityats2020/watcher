@@ -3,7 +3,7 @@
 [![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-10B981?style=flat-square)](LICENSE)
 
 **Stop hoarding 20 terminal tabs out of fear of losing a session.**  
-Organize every **Claude Code**, **Antigravity (`agy`)**, **Gemini CLI**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
+Organize every **Claude Code**, **Antigravity (`agy`)**, **OpenAI Codex**, and **GitHub Copilot** thread into an evergreen, resumable, zero-diff Knowledge Base.
 
 ---
 
@@ -35,18 +35,17 @@ Today, running CLI agents across those threads forces you into a broken workflow
 | **Returning After 4 Days** | ❌ Dumped at the bottom of 400 lines of raw chat history | ✅ **Executive MADR Brief (`topic.md`)** + last messages preview on the right pane |
 | **Resuming Past Sessions** | ⚠️ Must remember which directory you started it in | ✅ **Press `Enter` on any `🕒 Session`** under its topic to resume directly |
 | **Token Cost & Context Hygiene** | ❌ $O(N^2)$ token bloat as sessions drag past 30 turns | ✅ **1-Phrase Checkpointing** distills decisions & tasks so new sessions start lean |
-| **Switching Between AI Tools** | ❌ Locked to a single vendor's local SQLite/JSONL cache | ✅ **Cross-Agent Continuity** across `claude`, `agy`, `gemini`, `codex`, and `copilot` |
+| **Switching Between AI Tools** | ❌ Locked to a single vendor's local SQLite/JSONL cache | ✅ **Cross-Agent Continuity** across `claude`, `agy`, `codex`, and `copilot` |
 | **Git Repository Cleanliness** | ⚠️ Editing `AGENTS.md` / `CLAUDE.md` per task dirties `git status` | ✅ **100% Zero-Diff Steering** via gitignored `.watcher/active` pointer |
 
 ### 🤖 Supported AI Tools & Capabilities Matrix
-All 5 CLIs receive full terminal handover, `$WATCHER_TOPIC_PATH` env injection, multiplexer grouping (`cmux`, `wmux`, `Herdr`, `tmux`), live `● LIVE` lock tracking, and 1-key session resumption (`Enter` / `r`):
+All 4 CLIs receive full terminal handover, `$WATCHER_TOPIC_PATH` env injection, multiplexer grouping (`cmux`, `wmux`, `Herdr`, `tmux`), live `● LIVE` lock tracking, and 1-key session resumption (`Enter` / `r`):
 
 | AI Tool | Workspace Steering (`watcher init`) | Global Rules (`install --global`) | Session Resume (`Enter` / `r`) | Live `statusLine` & Transcript Preview |
 | :--- | :--- | :--- | :--- | :--- |
-| **Claude Code (`claude`)** | ✅ `CLAUDE.md`, `AGENTS.md` | ✅ `~/.claude/rules/watcher.md`, `SKILL.md` | ✅ `--resume <id>` / `--continue` | ✅ Full (`statusLine` + JSONL preview) |
+| **Claude Code (`claude`)** | ✅ `CLAUDE.md`, `AGENTS.md` | ✅ `~/.claude/rules/watcher.md`, `SKILL.md`, `settings.json` | ✅ `--resume <id>` / `--continue` | ✅ Full (`statusLine` + JSONL preview) |
 | **Antigravity (`agy`)** | ✅ `.gemini/rules/watcher.md`, `AGENTS.md` | ✅ `~/.gemini/antigravity/rules/watcher.md` | ✅ `--conversation <id>` / `--continue` | ✅ Full (`statusLine` + JSONL preview) |
-| **OpenAI Codex (`codex`)** | ✅ `AGENTS.md` | ✅ `~/.codex/AGENTS.md`, `instructions.md` | ✅ `resume <id>` / `resume --last` | — *(No CLI `statusLine` hook)* |
-| **Gemini CLI (`gemini`)** | ✅ `GEMINI.md`, `AGENTS.md` | ✅ `~/.gemini/GEMINI.md` | ✅ `--resume <id>` / `--resume` | — *(No CLI `statusLine` hook)* |
+| **OpenAI Codex (`codex`)** | ✅ `AGENTS.md` | ✅ `~/.codex/AGENTS.md`, `instructions.md`, `rules/watcher.rules` | ✅ `resume <id>` / `resume --last` | — *(No CLI `statusLine` hook)* |
 | **GitHub Copilot (`copilot`)** | ✅ `.github/copilot-instructions.md`, `AGENTS.md` | — *(Uses repo instructions)* | ✅ `--resume <id>` / `--continue` | — *(No CLI `statusLine` hook)* |
 
 ---
@@ -64,7 +63,7 @@ Launch `watcher` from **any project repository**—or directly from your **home 
 ### Zero-Shortcut Ergonomics: One Unified Tree
 Everything lives in a single navigable tree. You don't need to memorize complex keychords—just use **`↑`/`↓`** and press **`Enter`**:
 - **Press `Enter` on a Topic (`📁`)** $\to$ Expands its subtopics, recorded sessions, and markdown files.
-- **Press `Enter` on `🚀 Launch AI Session...`** $\to$ Opens the Agent Launcher (`Claude Code`, `Antigravity agy`, `Gemini CLI`, `OpenAI Codex`, `GitHub Copilot`) and hands 100% of the terminal window to the agent.
+- **Press `Enter` on `🚀 Launch AI Session...`** $\to$ Opens the Agent Launcher (`Claude Code`, `Antigravity agy`, `OpenAI Codex`, `GitHub Copilot`) and hands 100% of the terminal window to the agent.
 - **Highlight any Past Session (`🕒`)** $\to$ Previews the **last few conversation messages** right in the side window.
 - **Press `Enter` on a Past Session (`🕒`)** $\to$ Immediately **resumes that exact conversation** in your terminal (`agy --conversation <id>`, `claude --resume <id>`, `codex resume <id>`).
 - **Press `Enter` on `➕ New Subtopic...` or `➕ Create New Topic...`** $\to$ Type a single name (e.g. `"OAuth2 PKCE Flow"`); Watcher auto-generates the slug and MADR template.
@@ -197,7 +196,7 @@ watcher install --global       # Install global rules and statusLine hooks
 1. **Parallel Workstreams in a Single Repo**: Juggling *Auth Refactor*, *Webhook Retries*, *Prod Latency Investigation*, and *Flaky Tests* inside the same repository root without turning `--resume` into an unnamed soup of 30 mixed sessions.
 2. **Multi-Day Features Without Context Rot**: Saying `"checkpoint"` at milestones distills MADR decisions and `[x]` progress into `topic.md`, so tomorrow's session starts crisp in ~1,500 tokens instead of replaying 100k+ tokens of dead-end debugging.
 3. **Mid-Feature Tangents & Rabbit Holes (`Subtopics`)**: Saying `"subtopic Redis TLS Timeout"` branches a focused child topic when an unexpected bug pops up mid-task—keeping your main thread's context window clean while automatically grouping both tabs together in `cmux`, `wmux`, `Herdr`, or `tmux`.
-4. **Multi-Agent Tag-Teaming**: Scoping architecture and MADRs in **Claude Code**, handing implementation of a subtopic to **Antigravity (`agy`)** or **OpenAI Codex**, and running a review pass in **Gemini CLI**—all sharing the exact same `topic.md` decisions and history.
+4. **Multi-Agent Tag-Teaming**: Scoping architecture and MADRs in **Claude Code**, handing implementation of a subtopic to **Antigravity (`agy`)** or **OpenAI Codex**, and running a review pass in **GitHub Copilot**—all sharing the exact same `topic.md` decisions and history.
 5. **Home-Directory (`~`) Mission Control for Staff+ & EMs**: Running `watcher` from `~` to organize cross-repo RFC reviews, architecture critiques, roadmap/headcount planning, and vendor evaluations that don't belong inside any single code repository.
 6. **Live Incident Response & Post-Mortems**: Creating an incident topic where hypotheses, ruled-out causes, and mitigations are checkpointed as you debug—leaving you with a ready-made chronological post-mortem the moment the incident closes.
 7. **Async PR Review Cycles Days Later**: Moving a topic into **`🗄️ Archived`** (`a`) once a PR is opened, then restoring it days later when review comments arrive so the agent immediately remembers *why* every architectural trade-off was made.

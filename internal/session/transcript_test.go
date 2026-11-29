@@ -82,10 +82,10 @@ func TestFormatSessionMarkdown(t *testing.T) {
 	if !strings.Contains(md, "Authentication System") {
 		t.Errorf("missing topic title")
 	}
-	if !strings.Contains(md, "### 👤 User `[14:02]`") {
+	if !strings.Contains(md, "**👤 User** `[14:02]`") {
 		t.Errorf("missing user message section")
 	}
-	if !strings.Contains(md, "### 🤖 Assistant (claude-code) `[14:15]`") {
+	if !strings.Contains(md, "**🤖 Assistant (claude-code)** `[14:15]`") {
 		t.Errorf("missing assistant message section")
 	}
 	if !strings.Contains(md, "automatic invalidation on reuse") {

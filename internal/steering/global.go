@@ -94,13 +94,28 @@ func InstallGlobalRules() ([]string, error) {
 	if err := upsertMarkedMarkdown(codexAgentsFile, GlobalWatcherRuleContent); err == nil {
 		installedPaths = append(installedPaths, codexAgentsFile)
 	}
-
-	// 4. Gemini CLI (~/.gemini/GEMINI.md) - upsert inside markers
-	geminiGlobalDir := filepath.Join(home, ".gemini")
-	_ = os.MkdirAll(geminiGlobalDir, 0755)
-	geminiGlobalFile := filepath.Join(geminiGlobalDir, "GEMINI.md")
-	if err := upsertMarkedMarkdown(geminiGlobalFile, GlobalWatcherRuleContent); err == nil {
-		installedPaths = append(installedPaths, geminiGlobalFile)
+	codexRulesDir := filepath.Join(codexDir, "rules")
+	_ = os.MkdirAll(codexRulesDir, 0755)
+	codexRuleFile := filepath.Join(codexRulesDir, "watcher.rules")
+	codexWatcherRules := `# Allow Watcher CLI topic, checkpoint, and session commands without confirmation prompts
+prefix_rule(
+    pattern = ["watcher"],
+    decision = "allow",
+    justification = "Allow Watcher topic, checkpoint, and session management commands without prompting",
+)
+`
+	if runtime.GOOS == "windows" {
+		codexWatcherRules += `prefix_rule(
+    pattern = ["watcher.exe"],
+    decision = "allow",
+    justification = "Allow Watcher topic, checkpoint, and session management commands without prompting",
+)
+`
+	}
+	if err := os.WriteFile(codexRuleFile, []byte(codexWatcherRules), 0644); err == nil {
+		installedPaths = append(installedPaths, codexRuleFile)
+	} else {
+		installedPaths = append(installedPaths, fmt.Sprintf("%s (skipped: %v)", codexRuleFile, err))
 	}
 
 	// 4. Configure StatusLine in Antigravity CLI (~/.gemini/antigravity-cli/settings.json)
@@ -119,14 +134,27 @@ func InstallGlobalRules() ([]string, error) {
 		installedPaths = append(installedPaths, agySettingsFile+" (statusLine)")
 	}
 
-	// 5. Configure StatusLine in Claude Code (~/.claude/settings.json)
+	// 5. Configure StatusLine & Watcher auto-allow permissions in Claude Code (~/.claude/settings.json)
 	claudeSettingsFile := filepath.Join(home, ".claude", "settings.json")
+	if err := upsertClaudePermissions(claudeSettingsFile, []string{
+		"Bash(watcher *)",
+		"Bash(watcher)",
+		"Read(.watcher/**)",
+		"Edit(.watcher/**)",
+		"Write(.watcher/**)",
+	}); err == nil {
+		installedPaths = append(installedPaths, claudeSettingsFile+" (permissions)")
+	} else {
+		installedPaths = append(installedPaths, fmt.Sprintf("%s (permissions skipped: %v)", claudeSettingsFile, err))
+	}
 	if err := upsertJSONStatusLine(claudeSettingsFile, map[string]interface{}{
 		"type":    "command",
 		"command": statuslineCmd,
 		"padding": 0,
 	}); err == nil {
 		installedPaths = append(installedPaths, claudeSettingsFile+" (statusLine)")
+	} else {
+		installedPaths = append(installedPaths, fmt.Sprintf("%s (statusLine skipped: %v)", claudeSettingsFile, err))
 	}
 
 	return installedPaths, nil
@@ -140,8 +168,11 @@ func resolveStatuslineCommand(home string) string {
 	}
 
 	candidates := []string{
-		filepath.Join(home, "go-sdk", "go", "bin", exeName),
 		filepath.Join(home, "go", "bin", exeName),
+		filepath.Join(home, ".local", "bin", exeName),
+	}
+	if gopath := strings.TrimSpace(os.Getenv("GOPATH")); gopath != "" {
+		candidates = append([]string{filepath.Join(gopath, "bin", exeName)}, candidates...)
 	}
 	if p, err := exec.LookPath(exeName); err == nil {
 		candidates = append([]string{p}, candidates...)
@@ -217,7 +248,60 @@ func upsertJSONStatusLine(settingsPath string, statusLineConfig map[string]inter
 			}
 		}
 	}
+	if err := os.MkdirAll(filepath.Dir(settingsPath), 0755); err != nil {
+		return err
+	}
 	settings["statusLine"] = statusLineConfig
+
+	out, err := json.MarshalIndent(settings, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(settingsPath, append(out, '\n'), 0644)
+}
+
+func upsertClaudePermissions(settingsPath string, requiredAllows []string) error {
+	settings := make(map[string]interface{})
+	if data, err := os.ReadFile(settingsPath); err == nil && len(bytes.TrimSpace(data)) > 0 {
+		if err := json.Unmarshal(data, &settings); err != nil {
+			return fmt.Errorf("parsing %s: %w", settingsPath, err)
+		}
+	}
+
+	if err := os.MkdirAll(filepath.Dir(settingsPath), 0755); err != nil {
+		return err
+	}
+
+	perms, _ := settings["permissions"].(map[string]interface{})
+	if perms == nil {
+		perms = make(map[string]interface{})
+	}
+	denied := make(map[string]bool)
+	if rawDeny, ok := perms["deny"].([]interface{}); ok {
+		for _, item := range rawDeny {
+			if s, ok := item.(string); ok && s != "" {
+				denied[s] = true
+			}
+		}
+	}
+	var allowList []string
+	seen := make(map[string]bool)
+	if rawAllow, ok := perms["allow"].([]interface{}); ok {
+		for _, item := range rawAllow {
+			if s, ok := item.(string); ok && s != "" && !seen[s] {
+				allowList = append(allowList, s)
+				seen[s] = true
+			}
+		}
+	}
+	for _, req := range requiredAllows {
+		if !seen[req] && !denied[req] {
+			allowList = append(allowList, req)
+			seen[req] = true
+		}
+	}
+	perms["allow"] = allowList
+	settings["permissions"] = perms
 
 	out, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {

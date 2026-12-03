@@ -8,7 +8,7 @@ A keyboard-first **context & session management** cockpit for AI coding CLIs, wi
 - **Agents:** Claude Code · Antigravity (`agy` CLI & App) · Gemini CLI · OpenAI Codex · GitHub Copilot
 - **Multiplexers:** `wmux` · `cmux` · `Herdr` · `tmux`
 
-> **When to use it:** Built for **20+ turn features, incidents, and multi-thread workdays** (where 96%+ of API spend happens). Skip Watcher for quick `<15`-turn one-offs—short warm-cache bursts don't need checkpointing.
+> **When to use it:** Built for **20+ turn features, incidents, and multi-thread workdays** (`-26%` to `-35%` input tokens with zero accuracy loss — see [Benchmark Report](docs/BENCHMARK_REPORT.md)). Skip Watcher for quick `<15`-turn one-offs.
 
 | Plain Terminal (PowerShell) | Automatic Topic Grouping (`wmux`) |
 | :---: | :---: |

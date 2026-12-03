@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/adityats2020/watcher/internal/telemetry"
 )
 
 // GetRecentMessages retrieves the last N conversational messages from disk or sessions.jsonl.
@@ -105,6 +107,12 @@ func enrichSessionFromTranscript(rootDir, topicID string, rec *SessionRecord, al
 		rec.Messages = msgs[len(msgs)-10:]
 	} else {
 		rec.Messages = msgs
+	}
+	if sm, err := telemetry.ParseTranscriptMetrics(tPath, rec.Agent, telemetry.LoadPricingTable(rootDir)); err == nil && sm != nil && sm.TurnCount > 0 {
+		rec.InputTokens = sm.TotalInput
+		rec.CacheReadTokens = sm.TotalCacheRead
+		rec.OutputTokens = sm.TotalOutput
+		rec.EstimatedCostUSD = sm.EstimatedCostUSD
 	}
 	if rec.Summary == "" && len(msgs) > 0 {
 		first := msgs[0].Content
@@ -406,6 +414,15 @@ func FormatSessionMarkdown(topicTitle string, rec *SessionRecord, messages []Ses
 	}
 	if rec.Summary != "" {
 		sb.WriteString(fmt.Sprintf("| **Summary** | %s |\n", rec.Summary))
+	}
+	if rec.InputTokens > 0 || rec.CacheReadTokens > 0 {
+		totalPrompt := rec.InputTokens + rec.CacheReadTokens
+		hitPct := 0.0
+		if totalPrompt > 0 {
+			hitPct = float64(rec.CacheReadTokens) / float64(totalPrompt) * 100.0
+		}
+		sb.WriteString(fmt.Sprintf("| **Tokens & Cost** | %dk in (%dk cached, %.0f%% hit) · %dk out · ~$%.4f |\n",
+			rec.InputTokens/1000, rec.CacheReadTokens/1000, hitPct, rec.OutputTokens/1000, rec.EstimatedCostUSD))
 	}
 	cmdName, resumeArgs := BuildResumeCommandArgs(rec)
 	resumeCmdStr := strings.TrimSpace(cmdName + " " + strings.Join(resumeArgs, " "))

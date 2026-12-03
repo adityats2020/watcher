@@ -1,0 +1,6 @@
+{"issue_id": "issue-1-topic-slug-helper", "condition": "native", "passed": true, "status": "SUCCESS", "num_turns": 1, "input_tokens": 22745, "cache_read_tokens": 52703, "output_tokens": 1195, "duration_seconds": 17.0091841}
+{"issue_id": "issue-2-checkpoint-count", "condition": "native", "passed": true, "status": "SUCCESS", "num_turns": 2, "input_tokens": 35698, "cache_read_tokens": 138340, "output_tokens": 2304, "duration_seconds": 35.3476163}
+{"issue_id": "issue-3-wire-status", "condition": "native", "passed": true, "status": "SUCCESS", "num_turns": 3, "input_tokens": 50952, "cache_read_tokens": 259933, "output_tokens": 2928, "duration_seconds": 69.5574247}
+{"issue_id": "issue-1-topic-slug-helper", "condition": "watcher", "passed": true, "status": "SUCCESS", "num_turns": 1, "input_tokens": 24038, "cache_read_tokens": 56183, "output_tokens": 1606, "duration_seconds": 21.3608486}
+{"issue_id": "issue-2-checkpoint-count", "condition": "watcher", "passed": true, "status": "SUCCESS", "num_turns": 1, "input_tokens": 29838, "cache_read_tokens": 97978, "output_tokens": 1930, "duration_seconds": 38.1377753}
+{"issue_id": "issue-3-wire-status", "condition": "watcher", "passed": true, "status": "SUCCESS", "num_turns": 1, "input_tokens": 26812, "cache_read_tokens": 72957, "output_tokens": 818, "duration_seconds": 40.9217138}

@@ -16,8 +16,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/adityats2020/watcher/internal/checkpoint"
 	"github.com/adityats2020/watcher/internal/mux"
+	"github.com/adityats2020/watcher/internal/policy"
 	"github.com/adityats2020/watcher/internal/session"
 	"github.com/adityats2020/watcher/internal/steering"
+	wtelemetry "github.com/adityats2020/watcher/internal/telemetry"
 	"github.com/adityats2020/watcher/internal/topic"
 	"github.com/adityats2020/watcher/internal/ui"
 	"github.com/adityats2020/watcher/internal/ui/theme"
@@ -48,6 +50,10 @@ func main() {
 		cmdStatus()
 	case "statusline":
 		cmdStatusline()
+	case "stats":
+		cmdStats()
+	case "hook":
+		cmdHook()
 	case "install":
 		cmdInstall()
 	case "launch", "run":
@@ -699,6 +705,17 @@ func cmdStatusline() {
 	if switchedPendingClear {
 		hint = fmt.Sprintf("%s🔄 Switched to %s — run /clear for a fresh transcript%s",
 			ansiAmber, topicLabel, ansiReset)
+	} else if telemetry.TranscriptPath != "" {
+		if sm, err := wtelemetry.ParseTranscriptMetrics(telemetry.TranscriptPath, "", wtelemetry.LoadPricingTable(root)); err == nil && sm.TurnCount > 0 {
+			rec := policy.Evaluate(sm, time.Now().UTC(), policy.EvalOptions{Preset: policy.PresetBalanced})
+			if rec.Decision == policy.DecisionCheckpointAndReset {
+				hint = fmt.Sprintf("%s❄️ %s — \"checkpoint\" + /clear saves ~%.0f%%%s",
+					ansiAmber, rec.Profile, rec.EstimatedSavingsPct, ansiReset)
+			} else if telemetry.ContextWindow.UsedPercentage < 40 {
+				hint = fmt.Sprintf("%sctx:%s cache:%.0f%% • \"checkpoint\" at milestone%s",
+					ansiMuted, formatTokensCompact(sm.LastContextTokens), sm.CacheHitRatio*100, ansiReset)
+			}
+		}
 	}
 
 	theme.LoadThemePreference(root)
@@ -717,18 +734,64 @@ func cmdStatusline() {
 }
 
 func cmdInstall() {
-	if len(os.Args) > 2 && os.Args[2] == "--global" {
-		paths, err := steering.InstallGlobalRules()
+	hasGlobal := false
+	dryRun := false
+	uninstall := false
+	for _, a := range os.Args[2:] {
+		switch a {
+		case "--global":
+			hasGlobal = true
+		case "--dry-run":
+			dryRun = true
+		case "--uninstall", "--revert":
+			uninstall = true
+		}
+	}
+
+	if !hasGlobal && !dryRun && !uninstall {
+		fmt.Println("Usage: watcher install --global [--dry-run | --uninstall]")
+		return
+	}
+
+	if dryRun {
+		plan, err := steering.GlobalInstallPlan()
 		if err != nil {
-			fmt.Printf("Error installing global rules: %v\n", err)
+			fmt.Printf("Error building install plan: %v\n", err)
 			os.Exit(1)
 		}
-		fmt.Println("Installed global Watcher steering rules:")
-		for _, p := range paths {
+		fmt.Println("Dry-run: 'watcher install --global' would modify:")
+		for _, p := range plan {
+			fmt.Printf("  • %s\n", p)
+		}
+		fmt.Println("Run 'watcher install --global --uninstall' at any time to revert.")
+		return
+	}
+
+	if uninstall {
+		reverted, err := steering.UninstallGlobalRules()
+		if err != nil {
+			fmt.Printf("Error reverting global rules: %v\n", err)
+			os.Exit(1)
+		}
+		if len(reverted) == 0 {
+			fmt.Println("No global Watcher rules found to revert.")
+			return
+		}
+		fmt.Println("Reverted global Watcher steering rules:")
+		for _, p := range reverted {
 			fmt.Printf("  ✓ %s\n", p)
 		}
-	} else {
-		fmt.Println("Usage: watcher install --global")
+		return
+	}
+
+	paths, err := steering.InstallGlobalRules()
+	if err != nil {
+		fmt.Printf("Error installing global rules: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("Installed global Watcher steering rules:")
+	for _, p := range paths {
+		fmt.Printf("  ✓ %s\n", p)
 	}
 }
 
@@ -1093,6 +1156,8 @@ USAGE:
   watcher checkpoint [--topic <id>]  Append a checkpoint to the selected or specified topic
   watcher status                     Show workspace and selected topic status
   watcher statusline                 Print fast single-line status for tmux/cmux/agy/claude
-  watcher install --global   Install steering rules into Claude, Antigravity, and Codex
+  watcher stats [--all] [--json]     Show token, cache hit, cost, and policy telemetry
+  watcher hook <event>               Run lifecycle hook (pre-compact, session-end, pre-prompt)
+  watcher install --global           Install steering rules into Claude, Antigravity, and Codex
   watcher version            Print watcher version`)
 }

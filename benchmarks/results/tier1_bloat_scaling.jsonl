@@ -1,0 +1,6 @@
+{"turns": 10, "native_warm": 0.1969, "native_cold": 0.1969, "watcher": 0.1969, "savings_vs_cold_pct": 0.0}
+{"turns": 20, "native_warm": 0.5094, "native_cold": 0.5563, "watcher": 0.3708, "savings_vs_cold_pct": 33.3}
+{"turns": 40, "native_warm": 1.2365, "native_cold": 1.4177, "watcher": 0.7188, "savings_vs_cold_pct": 49.3}
+{"turns": 80, "native_warm": 2.6879, "native_cold": 3.1582, "watcher": 1.4147, "savings_vs_cold_pct": 55.2}
+{"turns": 120, "native_warm": 4.1426, "native_cold": 4.9315, "watcher": 2.1105, "savings_vs_cold_pct": 57.2}
+{"turns": 200, "native_warm": 7.0575, "native_cold": 8.3924, "watcher": 3.5023, "savings_vs_cold_pct": 58.3}

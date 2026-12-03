@@ -10,6 +10,7 @@ dist/
 *.dylib
 *.test
 *.out
+benchmarks/datasets/
 
 # Go workspace and dependencies
 vendor/

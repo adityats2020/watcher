@@ -5,8 +5,10 @@
 **Stop hoarding 20 terminal tabs—or burning tokens to context rot.**  
 A keyboard-first **context & session management** cockpit for AI coding CLIs, with zero-diff topic switching and automatic tab grouping.
 
-- **Agents:** Claude Code · Antigravity (`agy`) · Gemini CLI · OpenAI Codex · GitHub Copilot
+- **Agents:** Claude Code · Antigravity (`agy` CLI & App) · Gemini CLI · OpenAI Codex · GitHub Copilot
 - **Multiplexers:** `wmux` · `cmux` · `Herdr` · `tmux`
+
+> **When to use it:** Built for **20+ turn features, incidents, and multi-thread workdays** (where 96%+ of API spend happens). Skip Watcher for quick `<15`-turn one-offs—short warm-cache bursts don't need checkpointing.
 
 | Plain Terminal (PowerShell) | Automatic Topic Grouping (`wmux`) |
 | :---: | :---: |
@@ -28,7 +30,7 @@ Today, running CLI agents across those threads forces you into a broken workflow
 1. **Terminal Tab Hoarding**: Keeping 15 terminal windows open for days because closing a tab means losing track of which session was doing what.
 2. **Manual Folder Gymnastics (`mkdir` & `cd`)**: Creating dummy folders just so `claude --continue` or `agy --continue` doesn't mix your threads together—or worse, running everything in one directory where `--resume` becomes an unsearchable graveyard of unnamed chats.
 3. **The 4-Day Cold-Start Penalty**: Coming back to a thread after 4 days of meetings, resuming a 300-line chat session, and having to re-read the entire scrollback just to remember: *"What did we decide? What's done? What's still open?"*
-4. **Quadratic Token Bleed ($O(N^2)$) & Context Rot**: Resuming a 40-turn session reloads 80,000+ tokens of dead ends and stale tool outputs on *every turn*, multiplying API costs $5\times$ while degrading model reasoning.
+4. **Quadratic Token Bleed Until Compaction & Context Rot**: Resuming a 40-turn session reloads 80,000+ tokens of dead ends and stale tool outputs on *every turn* ($O(T^2)$ cumulative growth until lossy auto-compaction caps it at an elevated $O(T)$ baseline), multiplying API costs while degrading model reasoning.
 
 ---
 
@@ -51,7 +53,8 @@ All 4 CLIs receive full terminal handover, `$WATCHER_TOPIC_PATH` env injection, 
 | AI Tool | Workspace Steering (`watcher init`) | Global Rules (`install --global`) | Session Resume (`Enter` / `r`) | Live `statusLine` & Transcript Preview |
 | :--- | :--- | :--- | :--- | :--- |
 | **Claude Code (`claude`)** | ✅ `CLAUDE.md`, `AGENTS.md` | ✅ `~/.claude/rules/watcher.md`, `SKILL.md`, `settings.json` | ✅ `--resume <id>` / `--continue` | ✅ Full (`statusLine` + JSONL preview) |
-| **Antigravity (`agy`)** | ✅ `.gemini/rules/watcher.md`, `AGENTS.md` | ✅ `~/.gemini/antigravity/rules/watcher.md` | ✅ `--conversation <id>` / `--continue` | ✅ Full (`statusLine` + JSONL preview) |
+| **Antigravity CLI (`agy`)** | ✅ `.gemini/rules/watcher.md`, `AGENTS.md` | ✅ `~/.gemini/antigravity/rules/watcher.md` | ✅ `--conversation <id>` / `--continue` | ✅ Full (`statusLine` + JSONL preview) |
+| **Antigravity App (`agy-app`)** | ✅ `.gemini/rules/watcher.md`, `AGENTS.md` | ✅ `~/.gemini/antigravity/rules/watcher.md` | — *(GUI Conversation Pane)* | ✅ Token telemetry (`watcher stats`) |
 | **OpenAI Codex (`codex`)** | ✅ `AGENTS.md` | ✅ `~/.codex/AGENTS.md`, `instructions.md`, `rules/watcher.rules` | ✅ `resume <id>` / `resume --last` | — *(No CLI `statusLine` hook)* |
 | **GitHub Copilot (`copilot`)** | ✅ `.github/copilot-instructions.md`, `AGENTS.md` | — *(Uses repo instructions)* | ✅ `--resume <id>` / `--continue` | — *(No CLI `statusLine` hook)* |
 
@@ -164,7 +167,10 @@ git clone https://github.com/adityats2020/watcher.git
 cd watcher
 go install ./cmd/watcher
 
-# Install global steering rules & statusline integration for Claude, Antigravity, Codex, and Gemini
+# Preview exact files touched before modifying global configs (~/.claude, ~/.gemini, ~/.codex)
+watcher install --global --dry-run
+
+# Install global steering rules & statusline integration (revert anytime with --uninstall)
 watcher install --global
 ```
 
@@ -197,8 +203,14 @@ watcher resume [session-id]    # Resume the latest (or specified) session on the
 watcher checkpoint -m "..."    # Record a milestone checkpoint on the active topic
 watcher status                 # Show active topic details and checkpoint count
 watcher statusline             # Render live ANSI status bar for agy, claude, or tmux
-watcher install --global       # Install global rules and statusLine hooks
+watcher stats [--all] [--json] # Inspect token usage, cache hit ratio, cost & reset policy
+watcher hook <event>           # Lifecycle hook (pre-compact, session-end, pre-prompt)
+watcher install --global [--dry-run | --uninstall] # Preview, install, or revert global rules
 ```
+
+### 👥 Team Rollout & Git Hygiene
+- **Commit `topic.md`, optional `sessions.jsonl`**: `.watcher/topics/*/topic.md` is clean Markdown designed for PR reviews and cross-engineer handoffs. If parallel branches generate noisy `sessions.jsonl` diffs, add `.watcher/topics/**/sessions.jsonl` to `.gitignore` while keeping `topic.md` tracked.
+- **Cross-Surface Handoffs**: An architect using **Antigravity App** can record MADRs in `.watcher/active/topic.md`, and a teammate using **Claude Code** or **`agy` CLI** inherits the exact constraints on turn 1 with zero copy-pasting.
 
 ---
 
@@ -241,6 +253,8 @@ Skip Watcher for quick one-off terminal questions, single-turn shell scripts, or
 
 ## 📄 Documentation & Architecture
 
+- [**Benchmark Report (`docs/BENCHMARK_REPORT.md`)**](docs/BENCHMARK_REPORT.md) — Reproducible cost & context-efficiency benchmarks (`agy` CLI, Antigravity App, `watcher + agy`, and Claude Code).
+- [**Native Token Optimization Audit (`docs/NATIVE_TOKEN_OPTIMIZATION.md`)**](docs/NATIVE_TOKEN_OPTIMIZATION.md) — How `agy` CLI, Antigravity App, and Claude Code handle caching, compaction, and TTLs.
 - [**Technical Specification (`SPEC.md`)**](SPEC.md) — Data schemas, zero-diff symlink/junction architecture, and session transcript sync engine.
 - [**UX & Visual Design System (`docs/UX_DESIGN_SPEC.md`)**](docs/UX_DESIGN_SPEC.md) — Color palettes, component layout, and TUI ergonomics.
 - [**Agent Protocol (`AGENTS.md`)**](AGENTS.md) — Workspace steering rules and codebase map.

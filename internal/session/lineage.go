@@ -27,11 +27,15 @@ type SessionRecord struct {
 	MuxKind        string           `json:"mux_kind,omitempty"`
 	Trigger        string           `json:"trigger"` // "launch", "clear", "resume", "switch", "auto-sync"
 	TranscriptPath string           `json:"transcript_path,omitempty"`
-	StartedAt      time.Time        `json:"started_at"`
-	EndedAt        time.Time        `json:"ended_at,omitempty"`
-	Turns          int              `json:"turns,omitempty"`
-	Summary        string           `json:"summary,omitempty"`
-	Messages       []SessionMessage `json:"messages,omitempty"`
+	StartedAt        time.Time        `json:"started_at"`
+	EndedAt          time.Time        `json:"ended_at,omitempty"`
+	Turns            int              `json:"turns,omitempty"`
+	InputTokens      int64            `json:"input_tokens,omitempty"`
+	CacheReadTokens  int64            `json:"cache_read_tokens,omitempty"`
+	OutputTokens     int64            `json:"output_tokens,omitempty"`
+	EstimatedCostUSD float64          `json:"estimated_cost_usd,omitempty"`
+	Summary          string           `json:"summary,omitempty"`
+	Messages         []SessionMessage `json:"messages,omitempty"`
 }
 
 // SyncOptions controls how a conversation transcript is synchronized to a topic's lineage ledger.

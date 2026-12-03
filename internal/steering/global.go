@@ -160,6 +160,83 @@ prefix_rule(
 	return installedPaths, nil
 }
 
+// GlobalInstallPlan returns the exact list of files and sections modified by InstallGlobalRules without writing to disk.
+func GlobalInstallPlan() ([]string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("getting user home dir: %w", err)
+	}
+	return []string{
+		filepath.Join(home, ".claude", "rules", "watcher.md") + " (create/overwrite)",
+		filepath.Join(home, ".claude", "skills", "watcher", "SKILL.md") + " (create/overwrite)",
+		filepath.Join(home, ".gemini", "antigravity", "rules", "watcher.md") + " (create/overwrite)",
+		filepath.Join(home, ".codex", "instructions.md") + " (upsert WATCHER_GLOBAL_RULE markers)",
+		filepath.Join(home, ".codex", "AGENTS.md") + " (upsert WATCHER_GLOBAL_RULE markers)",
+		filepath.Join(home, ".codex", "rules", "watcher.rules") + " (create/overwrite)",
+		filepath.Join(home, ".gemini", "antigravity-cli", "settings.json") + " (set statusLine)",
+		filepath.Join(home, ".claude", "settings.json") + " (add watcher permissions + statusLine)",
+	}, nil
+}
+
+// UninstallGlobalRules cleanly reverts Watcher's global rule files and marked sections.
+func UninstallGlobalRules() ([]string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("getting user home dir: %w", err)
+	}
+
+	var reverted []string
+	ownedFiles := []string{
+		filepath.Join(home, ".claude", "rules", "watcher.md"),
+		filepath.Join(home, ".claude", "skills", "watcher", "SKILL.md"),
+		filepath.Join(home, ".gemini", "antigravity", "rules", "watcher.md"),
+		filepath.Join(home, ".codex", "rules", "watcher.rules"),
+	}
+	for _, f := range ownedFiles {
+		if _, err := os.Stat(f); err == nil {
+			if err := os.Remove(f); err == nil {
+				reverted = append(reverted, f+" (removed)")
+			}
+		}
+	}
+
+	for _, mf := range []string{
+		filepath.Join(home, ".codex", "instructions.md"),
+		filepath.Join(home, ".codex", "AGENTS.md"),
+	} {
+		if stripMarkedMarkdown(mf) {
+			reverted = append(reverted, mf+" (stripped WATCHER_GLOBAL_RULE block)")
+		}
+	}
+
+	return reverted, nil
+}
+
+func stripMarkedMarkdown(filePath string) bool {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return false
+	}
+	existing := string(data)
+	startIdx := strings.Index(existing, GlobalRuleStartMarker)
+	endIdx := strings.Index(existing, GlobalRuleEndMarker)
+	if startIdx == -1 || endIdx == -1 || endIdx <= startIdx {
+		return false
+	}
+	before := strings.TrimRight(existing[:startIdx], "\r\n")
+	after := strings.TrimLeft(existing[endIdx+len(GlobalRuleEndMarker):], "\r\n")
+	var updated string
+	if before != "" && after != "" {
+		updated = before + "\n\n" + after
+	} else {
+		updated = before + after
+	}
+	if updated == "" {
+		return os.Remove(filePath) == nil
+	}
+	return os.WriteFile(filePath, []byte(updated+"\n"), 0644) == nil
+}
+
 func resolveStatuslineCommand(home string) string {
 	// Check common Go install locations first so statusLine works even if subshell PATH is minimal
 	exeName := "watcher"

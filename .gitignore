@@ -11,6 +11,8 @@ dist/
 *.test
 *.out
 benchmarks/datasets/
+__pycache__/
+*.pyc
 
 # Go workspace and dependencies
 vendor/

@@ -1,0 +1,12 @@
+# Ephemeral local Watcher state (auto-generated; keep topics/ tracked in Git)
+/active
+/active.target
+/history/
+/cache/
+/locks/
+/*.lock
+/local.json
+/mux_groups.json
+/theme
+/orphans.jsonl
+**/sessions.jsonl

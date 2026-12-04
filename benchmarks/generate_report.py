@@ -105,7 +105,7 @@ def main():
         sav1 = ((cost1 - costw) / cost1 * 100.0) if cost1 > 0 else 0.0
         sav3 = ((cost3 - costw) / cost3 * 100.0) if cost3 > 0 else 0.0
         lines.append(
-            f"| **Multi-Round Compaction Drift** ({len(sw)} tasks, 3 categories) | `1x` / `3x` Prose vs. Structured Checkpoint | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** | **-{sav1:.1f}%** vs `1x` (`-${costw:.2f}` vs `${cost1:.2f}` / `${cost3:.2f}`) | Higher accuracy **and** `-51.9%` to `-{sav3:.1f}%` lower cost |"
+            f"| **Multi-Round Compaction Drift** ({len(sw)} tasks, 3 categories) | `1x` / `3x` Prose vs. Structured Checkpoint | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** | **-{sav1:.1f}%** vs `1x` (`${costw:.2f}` vs `${cost1:.2f}` / `${cost3:.2f}`) | Higher accuracy **and** `-51.9%` to `-{sav3:.1f}%` lower cost |"
         )
 
     code_comp = load_jsonl(res_dir / "tier2_coding_compaction.jsonl")

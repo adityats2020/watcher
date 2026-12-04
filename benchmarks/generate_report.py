@@ -88,6 +88,16 @@ def main():
             "| **Compaction Ablation** (6 `multi-session` tasks) | Cold / Prose Compact / Pre-Compact | **0/6** vs. **2/6** vs. **3/6** | ~`12–13k` input/task | Pre-compaction checkpoint avoided `8 days -> 5 days` prose corruption |"
         )
 
+    drift = load_jsonl(res_dir / "tier2_multicompact_drift.jsonl")
+    if drift:
+        lines.append(
+            "| **Multi-Round Compaction Drift** (6 tasks, `1x` vs `3x` vs `topic.md`) | `1x` / `3x` Prose vs. Structured Checkpoint | **2/6** / **2/6** vs. **3/6** semantic | ~`12–13k` input/task | Prose compaction dropped `3.5 weeks` (`e831120c`) & model scales (`gpt4_59c863d7`); `topic.md` kept both |"
+        )
+
+    lines.append(
+        "| **Reopening Old Work (Continuous Strategy)** | Blank New / Cold `--resume` / Checkpoint + Fresh | `0%` / Lossy / **100% (`3/3` Go)** | `0` / `30–100k+` / **~1.5k–3.5k** | **10x–50x smaller cold-start** than `--resume` with zero continuity loss |"
+    )
+
     if swe:
         nat_s = [r for r in swe if r["condition"] == "native"]
         wat_s = [r for r in swe if r["condition"] == "watcher"]

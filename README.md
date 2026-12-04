@@ -14,21 +14,32 @@ A keyboard-first **context & session management** cockpit for AI coding CLIs, wi
 | :---: | :---: |
 | ![Watcher PowerShell Demo](assets/powershell-watcher.gif) | ![Watcher wmux Demo](assets/wmux-watcher.gif) |
 
+### ⚡ 15-Second Test Drive (Zero Repo/Config Changes)
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/adityats2020/watcher/main/scripts/install.sh | sh
+watcher demo
+```
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/adityats2020/watcher/main/scripts/install.ps1 | iex
+watcher demo
+```
+
+### 📊 Proven Savings ([Full Benchmark Report](docs/BENCHMARK_REPORT.md))
+| Workload | Native (`--continue` / Auto-Compact) | Watcher (`topic.md` + Fresh Reset) | Impact |
+| :--- | :---: | :---: | :--- |
+| **Chained 3-Issue Go Sprint** (`go test`) | `3/3` pass · `109.4k` fresh in | **`3/3` pass** · **`80.7k` fresh in** | **-26.2% input · 1.2x faster** |
+| **18-Task Multi-Round Compaction** | `44.4%`–`50.0%` · `\$0.68`–`\$1.33` | **`55.6%`** · **`\$0.33`** | **Higher accuracy · -52% to -75% cost** |
+| **40-Turn Session Cost Model** | `\$1.24` (warm) / `\$1.42` (cold) | **`\$0.72`** | **-41.9% (warm) / -49.3% (cold)** |
+
 ---
 
 ## ⚡ The Problem: AI Sessions Are Ephemeral. Your Work Isn't.
 
-If you are a **Staff Engineer, Engineering Manager (SDM), Tech Lead, Architect, or AI Power User**, your day doesn't look like sitting in a single package writing one feature from start to finish.
-
-Your reality is **constant context-switching across 10–20 parallel threads**:
-- Reviewing 3 cross-team RFCs and architecture proposals
-- Investigating a production latency spike or post-mortem
-- Q4 roadmap, headcount, or strategy planning
-- Prototyping a new auth flow while unblocking a teammate on a database migration
-
-Today, running CLI agents across those threads forces you into a broken workflow:
+Juggling 10–20 parallel threads (features, RFCs, incidents, migrations) across CLI agents breaks down in four ways:
 1. **Terminal Tab Hoarding**: Keeping 15 terminal windows open for days because closing a tab means losing track of which session was doing what.
-2. **Manual Folder Gymnastics (`mkdir` & `cd`)**: Creating dummy folders just so `claude --continue` or `agy --continue` doesn't mix your threads together—or worse, running everything in one directory where `--resume` becomes an unsearchable graveyard of unnamed chats.
+2. **Manual Folder Gymnastics (`mkdir` & `cd`)**: Creating dummy folders just so `claude --continue` or `agy --continue` doesn't mix your threads together—or running everything in one directory where `--resume` becomes an unsearchable graveyard of unnamed chats.
 3. **The 4-Day Cold-Start Penalty**: Coming back to a thread after 4 days of meetings, resuming a 300-line chat session, and having to re-read the entire scrollback just to remember: *"What did we decide? What's done? What's still open?"*
 4. **Quadratic Token Bleed Until Compaction & Context Rot**: Resuming a 40-turn session reloads 80,000+ tokens of dead ends and stale tool outputs on *every turn* ($O(T^2)$ cumulative growth until lossy auto-compaction caps it at an elevated $O(T)$ baseline), multiplying API costs while degrading model reasoning.
 
@@ -109,7 +120,7 @@ Watcher follows a **1-Primary-Multiplexer-Per-OS** architecture ([ADR-009](SPEC.
 flowchart LR
     subgraph Cockpit["1. Watcher TUI Cockpit"]
         SELECT["Select Topic or Subtopic"]
-        POINTER[".watcher/active -> topics/<slug>"]
+        POINTER[".watcher/active -> topics/(topic-id)"]
     end
 
     subgraph Agents["2. Full-Terminal AI Session"]

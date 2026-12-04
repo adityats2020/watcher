@@ -12,6 +12,7 @@ Grades every issue strictly via `go test ./...` and captures exact `agy --output
 
 import argparse
 import json
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -49,12 +50,13 @@ ISSUES: List[Dict[str, str]] = [
 
 
 def run_cli(cli: str, work_dir: Path, prompt: str, cont: bool, use_watcher: bool) -> Dict[str, Any]:
+    exe = shutil.which(cli) or cli
     if cli == "claude":
-        cmd = ["claude", "-p", prompt, "--output-format", "json", "--dangerously-skip-permissions"]
+        cmd = [exe, "-p", prompt, "--output-format", "json", "--dangerously-skip-permissions"]
         if cont:
             cmd.append("--continue")
     else:
-        cmd = ["agy", f"-p={prompt}", "--output-format", "json", "--dangerously-skip-permissions"]
+        cmd = [exe, f"-p={prompt}", "--output-format", "json", "--dangerously-skip-permissions"]
         if cont:
             cmd.append("--continue")
         if not use_watcher:

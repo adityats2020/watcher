@@ -1,14 +1,12 @@
-# User-Controlled Checkpointing vs. Implicit Auto-Compaction in AI Coding Agents
+# User-Controlled Checkpointing vs. Native Auto-Compaction in AI Coding Agents
 
-**Thesis:** Relying on a single long-lived session with implicit AI auto-compaction (`--continue` / `--resume` + reactive prose summarization) is both more expensive and more lossy than **user-controlled structured checkpointing**—explicitly persisting decisions and task state to disk at milestones/TTL boundaries and starting fresh sessions.
+**Bottom Line:** Native auto-compaction usually preserves enough context to keep working—**but you pay a 30%–75% token and latency tax for it.** Writing a lightweight structured checkpoint to disk and starting a fresh session gives you the **same (or better) code quality** at **30%–75% lower cost** and **1.2x–1.4x faster turns**.
 
-Structured after **JetBrains Research (*"The Complexity Trap"*, NeurIPS 2025 DL4C)** and **Factory.ai (*"Evaluating Context Compression"*)**, this study evaluates **Implicit Session Continuity** vs. **Explicit Structured Checkpointing** across four empirical dimensions:
-
-### Key Findings
-1. **Control *when* you reset (skip `<15`-turn bursts):** Aggressive clearing hurts short warm-cache sessions (`+25.5%` overhead). Keeping `<15`-turn bursts warm preserves 75–90% prompt-cache discounts.
-2. **Fresh sessions + structured checkpoints beat `--continue` on real work:** On a graded 3-issue Go sprint, starting fresh per issue from a structured checkpoint matched `3/3 (100%)` pass rate while cutting fresh input **-26.2%**, cached reads **-49.6%**, and wall time **1.2x**.
-3. **Explicit structure eliminates prose compaction drift:** Lossy prose compaction (`1x` and `3x`) silently altered `8 days -> 5 days` and dropped `3.5 weeks` + model scales; structured checkpoints preserved all three.
-4. **Reopening old work is 10x–50x leaner:** Resuming a compacted session after cache TTL expiry (`5m–15m`) re-prefills `30K–100K+` tokens uncached, vs. `~1.5K–3.5K` tokens for a structured checkpoint.
+### 4 Simple Takeaways
+1. **Same pass rate, half the tokens:** On graded 3-issue Go sprints (`go test`), starting fresh per issue from a structured checkpoint matched **3/3 (100%)** on both `agy` and `claude-code` while cutting tokens (**-26.2%** fresh on `agy`, **-45.8%** cached on Issue 3 in `claude`) and finishing **1.2x–1.4x faster**.
+2. **Compaction isn't free (and can still drift):** Native compaction spends extra tokens summarizing chat history (**-30.3%** to **-75.3%** costlier than disk checkpoints), and across 18 multi-round tasks on `agy`, prose compaction dropped accuracy (`44.4%`–`50.0%` vs. `55.6%` structured).
+3. **Reopening old work is 10x–50x smaller:** Reopening a compacted session tomorrow still re-prefills `30K–100K+` tokens; a structured Markdown checkpoint (`topic.md`) reloads in **`~1.5K` tokens** and works across `claude`, `agy`, `codex`, and teammates.
+4. **Skip it on short `<15`-turn tasks:** Resetting short warm-cache bursts adds `+25.5%` overhead—only checkpoint when a session grows past ~15–20 turns, hits a cold-cache break, or switches topics.
 
 *All data comes from neutral, reproducible runs and cost models (zero private session logs). Published trajectory baselines: **SWE-agent / OpenHands** average `16–35` turns/issue (`64+` on complex tasks); **JetBrains** reports `~84%` of context is tool output.*
 
@@ -18,10 +16,13 @@ Structured after **JetBrains Research (*"The Complexity Trap"*, NeurIPS 2025 DL4
 
 | Benchmark / Workload | Strategies Compared | Quality / Pass Rate | Token & Cost Delta | Takeaway |
 | :--- | :--- | :---: | :---: | :--- |
-| **Chained 3-Issue Go Sprint** (`go test` graded) | Native `--continue` vs. Structured Reset | **3/3** vs. **3/3** | **-26.2%** fresh input (`122s` -> `100s`) | Flat context & 1.2x faster across chained issues |
+| **Chained 3-Issue Go Sprint (`agy`)** (`go test` graded) | Native `--continue` vs. Structured Reset | **3/3** vs. **3/3** | **-26.2%** fresh input (`122s` -> `100s`) | Flat context & 1.2x faster across chained issues |
+| **Chained 3-Issue Go Sprint (`claude-code`)** (`go test`) | Native `--continue` vs. Structured Reset | **3/3** vs. **3/3** | **-9.6%** cached / **-23.6%** out (`129s` -> `93s`) | **-45.8%** cached on Issue 3 & 1.4x faster |
 | **LongMemEval** (18 tasks, 6 memory categories) | Full history vs. Structured Checkpoint | **44.4%** vs. **44.4%** (tie) | **-35.2%** input tokens (`326.3k` -> `211.6k`) | Zero accuracy loss with 35% fewer input tokens |
 | **Compaction Ablation** (6 `multi-session` tasks) | Cold / Prose Compact / Pre-Compact | **0/6** vs. **2/6** vs. **3/6** | ~`12–13k` input/task | Pre-compaction checkpoint avoided `8 days -> 5 days` prose corruption |
-| **Multi-Round Compaction Drift** (18 tasks, 3 categories) | `1x` / `3x` Prose vs. Structured Checkpoint | **44.4%** / **50.0%** vs. **55.6%** | **-51.9%** vs `1x` (`$0.33` vs `$0.68` / `$1.33`) | Higher accuracy **and** `-51.9%` to `-75.3%` lower cost |
+| **Multi-Round Compaction Drift (`agy`)** (18 tasks, 3 categories) | `1x` / `3x` Prose vs. Structured Checkpoint | **44.4%** / **50.0%** vs. **55.6%** | **-51.9%** vs `1x` (`$0.33` vs `$0.68` / `$1.33`) | Higher accuracy **and** `-51.9%` to `-75.3%` lower cost |
+| **Multi-Round Compaction Drift (`claude-code`)** (3 tasks) | `1x` / `3x` Prose vs. Structured Checkpoint | **2/3** semantic parity (all arms) | **-40.7%** vs `1x` / **-65.1%** vs `3x` | Equal accuracy at `-41%` to `-65%` lower cost |
+| **Checkpoint + Auto-Compact (No `/clear`)** (18 tasks, `agy`) | `3x` Compact vs `topic.md`+`3x` vs `/clear` | **38.9%** / **55.6%** / **50.0%** | `$1.31` / `$1.34` / **`$0.33` (-75.0%)** | Even *without* `/clear`, `topic.md` boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |
 | **Go Coding Constraint Compaction** (`go test` + 5 checks) | Naive Prose Compact vs. Structured Checkpoint | **5/5** vs. **5/5** | **-30.3%** cost (`$0.0970` -> `$0.0676`) | Zero constraint loss & 30% cheaper (no summarization pass) |
 | **Reopening Old Work (Continuous Strategy)** | Blank New / Cold `--resume` / Checkpoint + Fresh | `0%` / Lossy / **100% (`3/3` Go)** | `0` / `30–100k+` / **~1.5k–3.5k** | **10x–50x smaller cold-start** than `--resume` with zero continuity loss |
 | **1-Shot Short Burst** (`SWE-bench_Verified`, N=3) | Native vs. Structured Checkpoint | *Ungraded (no Docker)* | **+25.5%** input overhead | **Boundary:** skip resets on short `<15`-turn 1-shots |

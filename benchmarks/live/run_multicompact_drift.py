@@ -18,13 +18,13 @@ from typing import Tuple
 from run_longmemeval import build_topic_md_from_sessions, run_cli_prompt, is_answer_correct
 
 
-def compact_prose(text: str, round_idx: int, cwd: str) -> Tuple[str, int, int]:
+def compact_prose(cli: str, text: str, round_idx: int, cwd: str) -> Tuple[str, int, int]:
     prompt = (
         f"You are performing context compaction (round {round_idx}). "
         "Compress the following session state into a concise ~120-word summary paragraph "
         "preserving key context so work can continue:\n\n" + text
     )
-    res = run_cli_prompt("agy", prompt, cwd)
+    res = run_cli_prompt(cli, prompt, cwd)
     return res.get("answer", "").strip(), res.get("input_tokens", 0), res.get("output_tokens", 0)
 
 
@@ -35,6 +35,7 @@ def est_cost_usd(inp: int, cached: int, out: int) -> float:
 def main():
     parser = argparse.ArgumentParser(description="Multi-Round Compaction Drift Experiment (Quality + Cost)")
     parser.add_argument("--dataset", default="benchmarks/datasets/longmemeval_oracle.json")
+    parser.add_argument("--cli", default="agy", choices=["agy", "gemini", "claude"])
     parser.add_argument("--limit", type=int, default=18)
     parser.add_argument("--out", default="benchmarks/results/tier2_multicompact_drift.jsonl")
     args = parser.parse_args()
@@ -76,15 +77,15 @@ def main():
                     parts.append(f"{m.get('role', 'user')}: {m.get('content', '')[:600]}")
             raw_hist = "\n".join(parts)
 
-            c1, c1_in, c1_out = compact_prose(raw_hist, 1, tmp_dir)
-            c2, c2_in, c2_out = compact_prose(c1 + "\n[Later turn: continued work and verified status.]", 2, tmp_dir)
-            c3, c3_in, c3_out = compact_prose(c2 + "\n[Later turn: wrapped up follow-up checks.]", 3, tmp_dir)
+            c1, c1_in, c1_out = compact_prose(args.cli, raw_hist, 1, tmp_dir)
+            c2, c2_in, c2_out = compact_prose(args.cli, c1 + "\n[Later turn: continued work and verified status.]", 2, tmp_dir)
+            c3, c3_in, c3_out = compact_prose(args.cli, c2 + "\n[Later turn: wrapped up follow-up checks.]", 3, tmp_dir)
 
-            r1 = run_cli_prompt("agy", f"Compacted Summary:\n{c1}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
-            r3 = run_cli_prompt("agy", f"Compacted Summary (after 3 compactions):\n{c3}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
+            r1 = run_cli_prompt(args.cli, f"Compacted Summary:\n{c1}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
+            r3 = run_cli_prompt(args.cli, f"Compacted Summary (after 3 compactions):\n{c3}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
 
             topic_md = build_topic_md_from_sessions(sessions, dates, f"Task {qid}")
-            rw = run_cli_prompt("agy", f"{topic_md}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
+            rw = run_cli_prompt(args.cli, f"{topic_md}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
 
             arm_configs = [
                 ("compaction_1x", r1, c1_in, c1_out),

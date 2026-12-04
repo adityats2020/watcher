@@ -199,25 +199,7 @@ Because your agents read `.watcher/active/topic.md` automatically, you never hav
 
 ---
 
-## 🛠️ Headless CLI Commands
-
-For scripts, aliases, and terminal multiplexers (`cmux`, `wmux`, `Herdr`, `tmux`):
-
-```bash
-watcher                        # Launch interactive TUI Cockpit
-watcher demo [--keep]          # Test-drive Watcher in a disposable temp workspace (zero setup changes)
-watcher init                   # Initialize .watcher/ and static AGENTS.md in current directory
-watcher topic new "My Topic"   # Create a new topic (or add --parent <id> for a subtopic)
-watcher switch <topic-id>      # Switch active topic (zero git diff)
-watcher launch [agent]         # Launch agent in terminal (claude, agy, gemini, codex, copilot)
-watcher resume [session-id]    # Resume the latest (or specified) session on the active topic
-watcher checkpoint -m "..."    # Record a milestone checkpoint on the active topic
-watcher status                 # Show active topic details and checkpoint count
-watcher statusline             # Render live ANSI status bar for agy, claude, or tmux
-watcher stats [--all] [--json] # Inspect token usage, cache hit ratio, cost & reset policy
-watcher hook <event>           # Lifecycle hook (pre-compact, session-end, pre-prompt)
-watcher install --global [--dry-run | --uninstall] # Preview, install, or revert global rules
-```
+> **Under the Hood:** Subcommands (`watcher checkpoint`, `watcher switch`, `watcher topic new`, `watcher stats`) are documented in [AGENTS.md](AGENTS.md) for your AI agents to invoke automatically—you only need `watcher` (TUI), `watcher demo`, and `watcher install --global`.
 
 ### 👥 Team Rollout & Git Hygiene
 - **Commit `topic.md`, optional `sessions.jsonl`**: `.watcher/topics/*/topic.md` is clean Markdown designed for PR reviews and cross-engineer handoffs. If parallel branches generate noisy `sessions.jsonl` diffs, add `.watcher/topics/**/sessions.jsonl` to `.gitignore` while keeping `topic.md` tracked.

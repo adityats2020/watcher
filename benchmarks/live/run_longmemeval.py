@@ -12,6 +12,7 @@ AGENTS.md does not bias the prompt, capturing exact `usage` receipts from agy.
 
 import argparse
 import json
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -60,25 +61,26 @@ def build_topic_md_from_sessions(sessions: List[List[Dict[str, str]]], dates: Li
 
 def run_cli_prompt(cli: str, prompt: str, cwd: str) -> Dict[str, Any]:
     """Invoke local CLI (`agy`, `gemini`, or `claude`) in headless JSON mode."""
+    exe = shutil.which(cli) or cli
     stdin_data = None
     if cli == "agy":
         if len(prompt) < 28000:
-            cmd = ["agy", f"-p={prompt}", "--output-format", "json", "--disable-slash-commands"]
+            cmd = [exe, f"-p={prompt}", "--output-format", "json", "--disable-slash-commands"]
         else:
             ctx_file = Path(cwd) / "context.md"
             ctx_file.write_text(prompt, encoding="utf-8")
             cmd = [
-                "agy",
+                exe,
                 "-p=Read context.md in the current directory and answer the Question at the very end concisely in one short phrase.",
                 "--output-format", "json",
                 "--disable-slash-commands",
                 "--dangerously-skip-permissions",
             ]
     elif cli == "claude":
-        cmd = ["claude", "-p", "-", "--output-format", "json"]
+        cmd = [exe, "-p", "-", "--output-format", "json"]
         stdin_data = prompt
     else:
-        cmd = [cli, "-p", "", "--output-format", "json"]
+        cmd = [exe, "-p", "", "--output-format", "json"]
         stdin_data = prompt
 
     proc = subprocess.run(cmd, cwd=cwd, input=stdin_data, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=180)

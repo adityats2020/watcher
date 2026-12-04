@@ -501,6 +501,7 @@ func cmdCheckpoint() {
 	})
 
 	fmt.Printf("Checkpointed '%s' to %s: %s\n", t.ID, chkID, *msg)
+	fmt.Println("Next step (for AI): Tell the user progress is saved to topic.md—suggest running /clear now to continue fresh (~1.5k tokens) and avoid auto-compaction cost.")
 }
 
 func cmdStatus() {

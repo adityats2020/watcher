@@ -103,6 +103,7 @@ def grade_go_tests(work_dir: Path, pkg: str, verify_file: str = "", verify_symbo
 def main():
     parser = argparse.ArgumentParser(description="Graded 3-Issue Go Sprint on agy or claude")
     parser.add_argument("--cli", default="agy", choices=["agy", "claude"])
+    parser.add_argument("--only", default="both", choices=["both", "native", "watcher"])
     parser.add_argument("--out", default="benchmarks/results/tier2_go_sprint.jsonl")
     args = parser.parse_args()
 
@@ -112,7 +113,21 @@ def main():
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     results = []
-    for cond, use_watcher in [("native", False), ("watcher", True)]:
+    if args.only != "both" and out_path.exists():
+        # Preserve prior rows for the other condition when running --only
+        for line in out_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                r = json.loads(line)
+                if r.get("condition") != args.only:
+                    results.append(r)
+
+    pairs = [("native", False), ("watcher", True)]
+    if args.only == "native":
+        pairs = [("native", False)]
+    elif args.only == "watcher":
+        pairs = [("watcher", True)]
+
+    for cond, use_watcher in pairs:
         with tempfile.TemporaryDirectory(prefix=f"go-sprint-{cond}-") as tmp:
             work_dir = Path(tmp) / "watcher"
             subprocess.run(["git", "clone", "-q", str(repo_root), str(work_dir)], check=True)

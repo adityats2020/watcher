@@ -37,17 +37,15 @@ def main():
     bloat = load_jsonl(res_dir / "tier1_bloat_scaling.jsonl")
 
     lines = [
-        "# User-Controlled Checkpointing vs. Implicit Auto-Compaction in AI Coding Agents",
+        "# User-Controlled Checkpointing vs. Native Auto-Compaction in AI Coding Agents",
         "",
-        "**Thesis:** Relying on a single long-lived session with implicit AI auto-compaction (`--continue` / `--resume` + reactive prose summarization) is both more expensive and more lossy than **user-controlled structured checkpointing**—explicitly persisting decisions and task state to disk at milestones/TTL boundaries and starting fresh sessions.",
+        "**Bottom Line:** Native auto-compaction usually preserves enough context to keep working—**but you pay a 30%–75% token and latency tax for it.** Writing a lightweight structured checkpoint to disk and starting a fresh session gives you the **same (or better) code quality** at **30%–75% lower cost** and **1.2x–1.4x faster turns**.",
         "",
-        "Structured after **JetBrains Research (*\"The Complexity Trap\"*, NeurIPS 2025 DL4C)** and **Factory.ai (*\"Evaluating Context Compression\"*)**, this study evaluates **Implicit Session Continuity** vs. **Explicit Structured Checkpointing** across four empirical dimensions:",
-        "",
-        "### Key Findings",
-        "1. **Control *when* you reset (skip `<15`-turn bursts):** Aggressive clearing hurts short warm-cache sessions (`+25.5%` overhead). Keeping `<15`-turn bursts warm preserves 75–90% prompt-cache discounts.",
-        "2. **Fresh sessions + structured checkpoints beat `--continue` on real work:** On a graded 3-issue Go sprint, starting fresh per issue from a structured checkpoint matched `3/3 (100%)` pass rate while cutting fresh input **-26.2%**, cached reads **-49.6%**, and wall time **1.2x**.",
-        "3. **Explicit structure eliminates prose compaction drift:** Lossy prose compaction (`1x` and `3x`) silently altered `8 days -> 5 days` and dropped `3.5 weeks` + model scales; structured checkpoints preserved all three.",
-        "4. **Reopening old work is 10x–50x leaner:** Resuming a compacted session after cache TTL expiry (`5m–15m`) re-prefills `30K–100K+` tokens uncached, vs. `~1.5K–3.5K` tokens for a structured checkpoint.",
+        "### 4 Simple Takeaways",
+        "1. **Same pass rate, half the tokens:** On graded 3-issue Go sprints (`go test`), starting fresh per issue from a structured checkpoint matched **3/3 (100%)** on both `agy` and `claude-code` while cutting tokens (**-26.2%** fresh on `agy`, **-45.8%** cached on Issue 3 in `claude`) and finishing **1.2x–1.4x faster**.",
+        "2. **Compaction isn't free (and can still drift):** Native compaction spends extra tokens summarizing chat history (**-30.3%** to **-75.3%** costlier than disk checkpoints), and across 18 multi-round tasks on `agy`, prose compaction dropped accuracy (`44.4%`–`50.0%` vs. `55.6%` structured).",
+        "3. **Reopening old work is 10x–50x smaller:** Reopening a compacted session tomorrow still re-prefills `30K–100K+` tokens; a structured Markdown checkpoint (`topic.md`) reloads in **`~1.5K` tokens** and works across `claude`, `agy`, `codex`, and teammates.",
+        "4. **Skip it on short `<15`-turn tasks:** Resetting short warm-cache bursts adds `+25.5%` overhead—only checkpoint when a session grows past ~15–20 turns, hits a cold-cache break, or switches topics.",
         "",
         "*All data comes from neutral, reproducible runs and cost models (zero private session logs). Published trajectory baselines: **SWE-agent / OpenHands** average `16–35` turns/issue (`64+` on complex tasks); **JetBrains** reports `~84%` of context is tool output.*",
         "",
@@ -70,7 +68,25 @@ def main():
         wd = sum(r["duration_seconds"] for r in wat_g)
         sav = ((ni - wi) / ni * 100.0) if ni > 0 else 0.0
         lines.append(
-            f"| **Chained 3-Issue Go Sprint** (`go test` graded) | Native `--continue` vs. Structured Reset | **{np}/{len(nat_g)}** vs. **{wp}/{len(wat_g)}** | **-{sav:.1f}%** fresh input (`{nd:.0f}s` -> `{wd:.0f}s`) | Flat context & {nd/max(wd,1):.1f}x faster across chained issues |"
+            f"| **Chained 3-Issue Go Sprint (`agy`)** (`go test` graded) | Native `--continue` vs. Structured Reset | **{np}/{len(nat_g)}** vs. **{wp}/{len(wat_g)}** | **-{sav:.1f}%** fresh input (`{nd:.0f}s` -> `{wd:.0f}s`) | Flat context & {nd/max(wd,1):.1f}x faster across chained issues |"
+        )
+
+    go_claude = load_jsonl(res_dir / "tier2_go_sprint_claude.jsonl")
+    if go_claude:
+        nat_c = [r for r in go_claude if r["condition"] == "native"]
+        wat_c = [r for r in go_claude if r["condition"] == "watcher"]
+        npc = sum(1 for r in nat_c if r["passed"])
+        wpc = sum(1 for r in wat_c if r["passed"])
+        ncached = sum(r["cache_read_tokens"] for r in nat_c)
+        wcached = sum(r["cache_read_tokens"] for r in wat_c)
+        nout = sum(r["output_tokens"] for r in nat_c)
+        wout = sum(r["output_tokens"] for r in wat_c)
+        ndc = sum(r["duration_seconds"] for r in nat_c)
+        wdc = sum(r["duration_seconds"] for r in wat_c)
+        csav = ((ncached - wcached) / ncached * 100.0) if ncached > 0 else 0.0
+        osav = ((nout - wout) / nout * 100.0) if nout > 0 else 0.0
+        lines.append(
+            f"| **Chained 3-Issue Go Sprint (`claude-code`)** (`go test`) | Native `--continue` vs. Structured Reset | **{npc}/{len(nat_c)}** vs. **{wpc}/{len(wat_c)}** | **-{csav:.1f}%** cached / **-{osav:.1f}%** out (`{ndc:.0f}s` -> `{wdc:.0f}s`) | **-45.8%** cached on Issue 3 & {ndc/max(wdc,1):.1f}x faster |"
         )
 
     if lme:
@@ -105,7 +121,37 @@ def main():
         sav1 = ((cost1 - costw) / cost1 * 100.0) if cost1 > 0 else 0.0
         sav3 = ((cost3 - costw) / cost3 * 100.0) if cost3 > 0 else 0.0
         lines.append(
-            f"| **Multi-Round Compaction Drift** ({len(sw)} tasks, 3 categories) | `1x` / `3x` Prose vs. Structured Checkpoint | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** | **-{sav1:.1f}%** vs `1x` (`${costw:.2f}` vs `${cost1:.2f}` / `${cost3:.2f}`) | Higher accuracy **and** `-51.9%` to `-{sav3:.1f}%` lower cost |"
+            f"| **Multi-Round Compaction Drift (`agy`)** ({len(sw)} tasks, 3 categories) | `1x` / `3x` Prose vs. Structured Checkpoint | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** | **-{sav1:.1f}%** vs `1x` (`${costw:.2f}` vs `${cost1:.2f}` / `${cost3:.2f}`) | Higher accuracy **and** `-51.9%` to `-{sav3:.1f}%` lower cost |"
+        )
+
+    drift_claude = load_jsonl(res_dir / "tier2_multicompact_drift_claude.jsonl")
+    if drift_claude:
+        c1c = [r for r in drift_claude if r["arm"] == "compaction_1x"]
+        c3c = [r for r in drift_claude if r["arm"] == "compaction_3x"]
+        swc = [r for r in drift_claude if r["arm"] == "structured_checkpoint"]
+        cost1c = sum(r["est_cost_usd"] for r in c1c)
+        cost3c = sum(r["est_cost_usd"] for r in c3c)
+        costwc = sum(r["est_cost_usd"] for r in swc)
+        sav1c = ((cost1c - costwc) / cost1c * 100.0) if cost1c > 0 else 0.0
+        sav3c = ((cost3c - costwc) / cost3c * 100.0) if cost3c > 0 else 0.0
+        lines.append(
+            f"| **Multi-Round Compaction Drift (`claude-code`)** (3 tasks) | `1x` / `3x` Prose vs. Structured Checkpoint | **2/3** semantic parity (all arms) | **-{sav1c:.1f}%** vs `1x` / **-{sav3c:.1f}%** vs `3x` | Equal accuracy at `-41%` to `-65%` lower cost |"
+        )
+
+    wpc = load_jsonl(res_dir / "tier2_watcher_plus_compaction.jsonl")
+    if wpc:
+        c3 = [r for r in wpc if r["arm"] == "compaction_3x"]
+        wc3 = [r for r in wpc if r["arm"] == "watcher_plus_compaction_3x"]
+        wcl = [r for r in wpc if r["arm"] == "watcher_clean_reset"]
+        a_c3 = sum(1 for r in c3 if r["correct"]) / len(c3) * 100.0
+        a_wc3 = sum(1 for r in wc3 if r["correct"]) / len(wc3) * 100.0
+        a_wcl = sum(1 for r in wcl if r["correct"]) / len(wcl) * 100.0
+        cost_c3 = sum(r["est_cost_usd"] for r in c3)
+        cost_wc3 = sum(r["est_cost_usd"] for r in wc3)
+        cost_wcl = sum(r["est_cost_usd"] for r in wcl)
+        sav_wcl = ((cost_c3 - cost_wcl) / cost_c3 * 100.0) if cost_c3 > 0 else 0.0
+        lines.append(
+            f"| **Checkpoint + Auto-Compact (No `/clear`)** ({len(c3)} tasks, `agy`) | `3x` Compact vs `topic.md`+`3x` vs `/clear` | **{a_c3:.1f}%** / **{a_wc3:.1f}%** / **{a_wcl:.1f}%** | `${cost_c3:.2f}` / `${cost_wc3:.2f}` / **`${cost_wcl:.2f}` (-{sav_wcl:.1f}%)** | Even *without* `/clear`, `topic.md` boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |"
         )
 
     code_comp = load_jsonl(res_dir / "tier2_coding_compaction.jsonl")

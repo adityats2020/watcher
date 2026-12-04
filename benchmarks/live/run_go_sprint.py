@@ -48,12 +48,17 @@ ISSUES: List[Dict[str, str]] = [
 ]
 
 
-def run_agy(work_dir: Path, prompt: str, cont: bool, use_watcher: bool) -> Dict[str, Any]:
-    cmd = ["agy", f"-p={prompt}", "--output-format", "json", "--dangerously-skip-permissions"]
-    if cont:
-        cmd.append("--continue")
-    if not use_watcher:
-        cmd.append("--disable-slash-commands")
+def run_cli(cli: str, work_dir: Path, prompt: str, cont: bool, use_watcher: bool) -> Dict[str, Any]:
+    if cli == "claude":
+        cmd = ["claude", "-p", prompt, "--output-format", "json", "--dangerously-skip-permissions"]
+        if cont:
+            cmd.append("--continue")
+    else:
+        cmd = ["agy", f"-p={prompt}", "--output-format", "json", "--dangerously-skip-permissions"]
+        if cont:
+            cmd.append("--continue")
+        if not use_watcher:
+            cmd.append("--disable-slash-commands")
 
     proc = subprocess.run(cmd, cwd=str(work_dir), capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=240)
     if proc.returncode != 0:
@@ -62,12 +67,12 @@ def run_agy(work_dir: Path, prompt: str, cont: bool, use_watcher: bool) -> Dict[
         data = json.loads(proc.stdout)
         u = data.get("usage", {})
         return {
-            "status": data.get("status", "UNKNOWN"),
+            "status": data.get("status", "SUCCESS" if not data.get("is_error") else "ERROR"),
             "num_turns": int(data.get("num_turns", 0) or 0),
             "input_tokens": int(u.get("input_tokens", 0) or 0),
-            "cache_read_tokens": int(u.get("cache_read_tokens", 0) or 0),
+            "cache_read_tokens": int(u.get("cache_read_tokens", 0) or u.get("cache_read_input_tokens", 0) or 0),
             "output_tokens": int(u.get("output_tokens", 0) or 0),
-            "duration_seconds": float(data.get("duration_seconds", 0.0) or 0.0),
+            "duration_seconds": float(data.get("duration_seconds", 0.0) or (data.get("duration_ms", 0.0) or 0.0) / 1000.0),
         }
     except json.JSONDecodeError:
         return {"status": "PARSE_ERROR", "num_turns": 0, "input_tokens": 0, "cache_read_tokens": 0, "output_tokens": 0, "duration_seconds": 0.0}
@@ -79,7 +84,8 @@ def grade_go_tests(work_dir: Path, pkg: str) -> bool:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Graded 3-Issue Go Sprint on agy")
+    parser = argparse.ArgumentParser(description="Graded 3-Issue Go Sprint on agy or claude")
+    parser.add_argument("--cli", default="agy", choices=["agy", "claude"])
     parser.add_argument("--out", default="benchmarks/results/tier2_go_sprint.jsonl")
     args = parser.parse_args()
 
@@ -111,9 +117,9 @@ def main():
                     prompt = issue["prompt"]
                     cont = idx > 0  # Native continues same conversation across issues
 
-                info = run_agy(work_dir, prompt, cont=cont, use_watcher=use_watcher)
+                info = run_cli(args.cli, work_dir, prompt, cont=cont, use_watcher=use_watcher)
                 passed = grade_go_tests(work_dir, issue["test_pkg"])
-                row = {"issue_id": issue["id"], "condition": cond, "passed": passed, **info}
+                row = {"cli": args.cli, "issue_id": issue["id"], "condition": cond, "passed": passed, **info}
                 results.append(row)
                 print(
                     f"[{cond:7s}] {issue['id']:22s} | passed={passed} | "

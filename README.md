@@ -43,7 +43,7 @@ Today, running CLI agents across those threads forces you into a broken workflow
 | **Parallel Threads in One Repo / Home Dir** | ❌ Collides in one flat session list or forces dummy `mkdir`/`cd` folders | ✅ **Unlimited Topics & Subtopics** (`watcher switch`) in the same directory |
 | **Returning After 4 Days** | ❌ Dumped at the bottom of 400 lines of raw chat history | ✅ **Executive MADR Brief (`topic.md`)** + last messages preview on the right pane |
 | **Resuming Past Sessions** | ⚠️ Must remember which directory you started it in | ✅ **Press `Enter` on any `🕒 Session`** under its topic to resume directly |
-| **Token Cost & Context Hygiene** | ❌ $O(N^2)$ token bloat as sessions drag past 30 turns | ✅ **1-Phrase Checkpointing** distills decisions & tasks so new sessions start lean |
+| **Token Cost & Context Hygiene** | ❌ $O(T^2)$ token bloat until compaction as sessions drag past 30 turns | ✅ **1-Phrase Checkpointing** distills decisions & tasks so new sessions start lean |
 | **Switching Between AI Tools** | ❌ Locked to a single vendor's local SQLite/JSONL cache | ✅ **Cross-Agent Continuity** across `claude`, `agy`, `codex`, and `copilot` |
 | **Git Repository Cleanliness** | ⚠️ Editing `AGENTS.md` / `CLAUDE.md` per task dirties `git status` | ✅ **100% Zero-Diff Steering** via gitignored `.watcher/active` pointer |
 

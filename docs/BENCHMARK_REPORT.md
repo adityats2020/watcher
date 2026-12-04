@@ -70,10 +70,14 @@ The structured pre-compaction strategy benchmarked above is implemented in **[Wa
 
 ## 4. Reproducibility & References
 
+Live runs executed with `agy` CLI (`--output-format json`, default model profile) in isolated temp workspaces:
 ```bash
 python benchmarks/replay/simulate.py --out benchmarks/results/tier1_replay.jsonl
 python benchmarks/replay/bloat_scaling.py && python benchmarks/plot.py && python benchmarks/generate_report.py
 python benchmarks/live/run_go_sprint.py --out benchmarks/results/tier2_go_sprint.jsonl
+python benchmarks/live/run_coding_compaction_test.py --out benchmarks/results/tier2_coding_compaction.jsonl
+python benchmarks/live/run_multicompact_drift.py --dataset benchmarks/datasets/longmemeval_oracle.json --limit 18
+python benchmarks/live/run_longmemeval.py --dataset benchmarks/datasets/longmemeval_oracle.json --cli agy --limit 18 --balanced
 ```
 
 - **References:** JetBrains Research & TUM (*"The Complexity Trap"*, NeurIPS 2025 DL4C); Factory.ai (*"Evaluating Context Compression"*); LongMemEval (ICLR 2025); SWE-bench Verified.

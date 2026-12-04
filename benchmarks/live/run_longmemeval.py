@@ -43,7 +43,7 @@ def build_topic_md_from_sessions(sessions: List[List[Dict[str, str]]], dates: Li
             if not txt:
                 continue
             if role == "user":
-                facts.append(f"User: {txt[:320]}")
+                facts.append(f"User: {txt[:800]}")
         if facts:
             lines.append(f"### Session {idx+1} ({date_str})")
             for f in facts:

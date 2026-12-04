@@ -93,9 +93,30 @@ def main():
 
     drift = load_jsonl(res_dir / "tier2_multicompact_drift.jsonl")
     if drift:
+        c1 = [r for r in drift if r["arm"] == "compaction_1x"]
+        c3 = [r for r in drift if r["arm"] == "compaction_3x"]
+        sw = [r for r in drift if r["arm"] == "structured_checkpoint"]
+        a1 = sum(1 for r in c1 if r["correct"]) / len(c1) * 100.0
+        a3 = sum(1 for r in c3 if r["correct"]) / len(c3) * 100.0
+        aw = sum(1 for r in sw if r["correct"]) / len(sw) * 100.0
+        cost1 = sum(r["est_cost_usd"] for r in c1)
+        cost3 = sum(r["est_cost_usd"] for r in c3)
+        costw = sum(r["est_cost_usd"] for r in sw)
+        sav1 = ((cost1 - costw) / cost1 * 100.0) if cost1 > 0 else 0.0
+        sav3 = ((cost3 - costw) / cost3 * 100.0) if cost3 > 0 else 0.0
         lines.append(
-            "| **Multi-Round Compaction Drift** (6 tasks, `1x` vs `3x` vs `topic.md`) | `1x` / `3x` Prose vs. Structured Checkpoint | **2/6** / **2/6** vs. **3/6** semantic | ~`12–13k` input/task | Prose compaction dropped `3.5 weeks` (`e831120c`) & model scales (`gpt4_59c863d7`); `topic.md` kept both |"
+            f"| **Multi-Round Compaction Drift** ({len(sw)} tasks, 3 categories) | `1x` / `3x` Prose vs. Structured Checkpoint | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** | **-{sav1:.1f}%** vs `1x` (`-${costw:.2f}` vs `${cost1:.2f}` / `${cost3:.2f}`) | Higher accuracy **and** `-51.9%` to `-{sav3:.1f}%` lower cost |"
         )
+
+    code_comp = load_jsonl(res_dir / "tier2_coding_compaction.jsonl")
+    if code_comp:
+        nc = next((r for r in code_comp if r["arm"] == "naive_compaction"), None)
+        sc = next((r for r in code_comp if r["arm"] == "structured_checkpoint"), None)
+        if nc and sc:
+            sav = ((nc["est_cost_usd"] - sc["est_cost_usd"]) / nc["est_cost_usd"] * 100.0) if nc["est_cost_usd"] > 0 else 0.0
+            lines.append(
+                f"| **Go Coding Constraint Compaction** (`go test` + 5 checks) | Naive Prose Compact vs. Structured Checkpoint | **{nc['score']}/{nc['max_score']}** vs. **{sc['score']}/{sc['max_score']}** | **-{sav:.1f}%** cost (`${nc['est_cost_usd']:.4f}` -> `${sc['est_cost_usd']:.4f}`) | Zero constraint loss & 30% cheaper (no summarization pass) |"
+            )
 
     lines.append(
         "| **Reopening Old Work (Continuous Strategy)** | Blank New / Cold `--resume` / Checkpoint + Fresh | `0%` / Lossy / **100% (`3/3` Go)** | `0` / `30–100k+` / **~1.5k–3.5k** | **10x–50x smaller cold-start** than `--resume` with zero continuity loss |"

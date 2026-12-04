@@ -28,6 +28,8 @@ ISSUES: List[Dict[str, str]] = [
             "in `internal/topic/store_test.go`. Run `go test ./internal/topic/...` to verify."
         ),
         "test_pkg": "./internal/topic/...",
+        "verify_file": "internal/topic/store_test.go",
+        "verify_symbol": "TestTopicIsArchived",
     },
     {
         "id": "issue-2-checkpoint-count",
@@ -37,6 +39,8 @@ ISSUES: List[Dict[str, str]] = [
             "in `internal/checkpoint/mutator_test.go`. Run `go test ./internal/checkpoint/...` to verify."
         ),
         "test_pkg": "./internal/checkpoint/...",
+        "verify_file": "internal/checkpoint/mutator_test.go",
+        "verify_symbol": "TestCheckpointCount",
     },
     {
         "id": "issue-3-wire-status",
@@ -45,14 +49,18 @@ ISSUES: List[Dict[str, str]] = [
             "when `t.IsArchived()` is true, and verify the entire repo compiles and passes `go test ./...`."
         ),
         "test_pkg": "./...",
+        "verify_file": "cmd/watcher/main.go",
+        "verify_symbol": "IsArchived()",
     },
 ]
 
 
 def run_cli(cli: str, work_dir: Path, prompt: str, cont: bool, use_watcher: bool) -> Dict[str, Any]:
     exe = shutil.which(cli) or cli
+    stdin_data = None
     if cli == "claude":
-        cmd = [exe, "-p", prompt, "--output-format", "json", "--dangerously-skip-permissions"]
+        cmd = [exe, "-p", "-", "--output-format", "json", "--dangerously-skip-permissions"]
+        stdin_data = prompt
         if cont:
             cmd.append("--continue")
     else:
@@ -62,8 +70,11 @@ def run_cli(cli: str, work_dir: Path, prompt: str, cont: bool, use_watcher: bool
         if not use_watcher:
             cmd.append("--disable-slash-commands")
 
-    proc = subprocess.run(cmd, cwd=str(work_dir), capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=240)
+    proc = subprocess.run(cmd, cwd=str(work_dir), input=stdin_data, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=240)
     if proc.returncode != 0:
+        err_msg = (proc.stderr or proc.stdout or "").strip()[:240]
+        if err_msg:
+            print(f"  [cli error rc={proc.returncode}] {err_msg}")
         return {"status": "ERROR", "num_turns": 0, "input_tokens": 0, "cache_read_tokens": 0, "output_tokens": 0, "duration_seconds": 0.0}
     try:
         data = json.loads(proc.stdout)
@@ -80,7 +91,11 @@ def run_cli(cli: str, work_dir: Path, prompt: str, cont: bool, use_watcher: bool
         return {"status": "PARSE_ERROR", "num_turns": 0, "input_tokens": 0, "cache_read_tokens": 0, "output_tokens": 0, "duration_seconds": 0.0}
 
 
-def grade_go_tests(work_dir: Path, pkg: str) -> bool:
+def grade_go_tests(work_dir: Path, pkg: str, verify_file: str = "", verify_symbol: str = "") -> bool:
+    if verify_file and verify_symbol:
+        target = work_dir / verify_file
+        if not target.exists() or verify_symbol not in target.read_text(encoding="utf-8", errors="ignore"):
+            return False
     proc = subprocess.run(["go", "test", pkg], cwd=str(work_dir), capture_output=True, text=True, timeout=120)
     return proc.returncode == 0
 
@@ -111,7 +126,7 @@ def main():
                 if use_watcher:
                     prompt = (
                         "Follow AGENTS.md and .watcher/active/topic.md. "
-                        "After finishing, run `watcher checkpoint -m \"Completed " + issue["id"] + "\"`.\n\n"
+                        "After finishing, run `watcher checkpoint -m Completed-" + issue["id"] + "`.\n\n"
                         + issue["prompt"]
                     )
                     cont = False  # Fresh session per issue anchored on topic.md
@@ -120,7 +135,7 @@ def main():
                     cont = idx > 0  # Native continues same conversation across issues
 
                 info = run_cli(args.cli, work_dir, prompt, cont=cont, use_watcher=use_watcher)
-                passed = grade_go_tests(work_dir, issue["test_pkg"])
+                passed = grade_go_tests(work_dir, issue["test_pkg"], issue.get("verify_file", ""), issue.get("verify_symbol", ""))
                 row = {"cli": args.cli, "issue_id": issue["id"], "condition": cond, "passed": passed, **info}
                 results.append(row)
                 print(

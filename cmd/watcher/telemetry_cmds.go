@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -38,6 +39,7 @@ func cmdStats() {
 
 	root := getRoot()
 	pricing := telemetry.LoadPricingTable(root)
+	userCfg := policy.LoadUserConfig(root)
 	preset := policy.Preset(strings.ToLower(*presetStr))
 	now := time.Now().UTC()
 
@@ -49,7 +51,7 @@ func cmdStats() {
 			fmt.Fprintf(os.Stderr, "Error parsing transcript %s: %v\n", *transcriptPath, err)
 			os.Exit(1)
 		}
-		rec := policy.Evaluate(m, now, policy.EvalOptions{Preset: preset})
+		rec := policy.Evaluate(m, now, policy.EvalOptions{Preset: preset, Config: userCfg})
 		entries = append(entries, statsEntry{Metrics: m, Recommendation: rec})
 	} else if *all {
 		paths := discoverAllLocalTranscripts()
@@ -58,7 +60,7 @@ func cmdStats() {
 			if err != nil || m.TurnCount == 0 {
 				continue
 			}
-			rec := policy.Evaluate(m, now, policy.EvalOptions{Preset: preset})
+			rec := policy.Evaluate(m, now, policy.EvalOptions{Preset: preset, Config: userCfg})
 			entries = append(entries, statsEntry{Metrics: m, Recommendation: rec})
 		}
 	} else {
@@ -94,7 +96,7 @@ func cmdStats() {
 				continue
 			}
 			m.SessionID = r.SessionID
-			rec := policy.Evaluate(m, now, policy.EvalOptions{Preset: preset})
+			rec := policy.Evaluate(m, now, policy.EvalOptions{Preset: preset, Config: userCfg})
 			entries = append(entries, statsEntry{
 				TopicID:        targetTopicID,
 				SessionID:      r.SessionID,
@@ -191,9 +193,23 @@ func cmdHook() {
 	}
 
 	tPath := *transcriptPath
+	var hookPayload struct {
+		Reason         string `json:"reason"`
+		TranscriptPath string `json:"transcript_path"`
+	}
+	if stat, statErr := os.Stdin.Stat(); statErr == nil && (stat.Mode()&os.ModeCharDevice) == 0 {
+		if data, readErr := io.ReadAll(io.LimitReader(os.Stdin, 65536)); readErr == nil && len(data) > 0 {
+			_ = json.Unmarshal(data, &hookPayload)
+		}
+	}
+	if tPath == "" && hookPayload.TranscriptPath != "" {
+		tPath = hookPayload.TranscriptPath
+	}
 	if tPath == "" {
 		tPath = resolveTelemetryTranscriptPath(root, "", os.Getenv("WATCHER_SESSION_ID"))
 	}
+
+	userCfg := policy.LoadUserConfig(root)
 
 	switch event {
 	case "pre-compact":
@@ -204,6 +220,11 @@ func cmdHook() {
 			fmt.Printf("Watcher PreCompact: saved %s to %s\n", chkID, t.ID)
 		}
 	case "session-end":
+		if strings.EqualFold(hookPayload.Reason, "clear") {
+			mut := checkpoint.NewMutator()
+			_, _ = mut.CreateSnapshot(root, t)
+			_, _ = mut.AppendCheckpoint(t, *agent, "Auto-checkpoint before /clear (SessionEnd hook)")
+		}
 		_ = session.SyncSessionFromTranscript(session.SyncOptions{
 			RootDir:          root,
 			TopicID:          t.ID,
@@ -222,6 +243,7 @@ func cmdHook() {
 		}
 		rec := policy.Evaluate(m, time.Now().UTC(), policy.EvalOptions{
 			Preset: policy.Preset(strings.ToLower(*presetStr)),
+			Config: userCfg,
 		})
 		if rec.Decision == policy.DecisionCheckpointAndReset {
 			fmt.Printf("[Watcher Policy] %s: %s\n", rec.Decision, rec.Reason)

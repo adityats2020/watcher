@@ -707,7 +707,7 @@ func cmdStatusline() {
 			ansiAmber, topicLabel, ansiReset)
 	} else if telemetry.TranscriptPath != "" {
 		if sm, err := wtelemetry.ParseTranscriptMetrics(telemetry.TranscriptPath, "", wtelemetry.LoadPricingTable(root)); err == nil && sm.TurnCount > 0 {
-			rec := policy.Evaluate(sm, time.Now().UTC(), policy.EvalOptions{Preset: policy.PresetBalanced})
+			rec := policy.Evaluate(sm, time.Now().UTC(), policy.EvalOptions{Preset: policy.PresetBalanced, Config: policy.LoadUserConfig(root)})
 			if rec.Decision == policy.DecisionCheckpointAndReset {
 				hint = fmt.Sprintf("%s❄️ %s — \"checkpoint\" + /clear saves ~%.0f%%%s",
 					ansiAmber, rec.Profile, rec.EstimatedSavingsPct, ansiReset)

@@ -79,6 +79,7 @@ type EvalOptions struct {
 	Preset            Preset
 	MilestoneComplete bool
 	TopicSwitch       bool
+	Config            UserConfig
 }
 
 // Recommendation is the policy engine's actionable output.
@@ -104,6 +105,9 @@ func Evaluate(metrics *telemetry.SessionMetrics, now time.Time, opts EvalOptions
 		agent = metrics.Agent
 	}
 	prof := ProfileForAgent(agent, opts.Preset)
+	if opts.Config.CheckpointTokens > 0 {
+		prof.WarmMinContextForReset = opts.Config.CheckpointTokens
+	}
 
 	if metrics == nil || metrics.TurnCount == 0 {
 		return Recommendation{
@@ -163,11 +167,35 @@ func Evaluate(metrics *telemetry.SessionMetrics, now time.Time, opts EvalOptions
 		}
 	}
 
-	// 3. Approaching lossy auto-compact cliff (>= 85%)
+	// 3. Approaching lossy auto-compact cliff (>= 85%) or exceeding universal user token/turn threshold
 	if cliffRatio >= 0.85 {
 		return Recommendation{
 			Decision:            DecisionCheckpointAndReset,
 			Reason:              fmt.Sprintf("Context at %dk (%.0f%% of %dk auto-compact cliff); checkpoint MADR/state and reset before lossy compaction.", ctx/1000, cliffRatio*100, prof.AutoCompactCliff/1000),
+			EstimatedSavingsPct: savingsPct,
+			CacheWarm:           cacheWarm,
+			IdleDuration:        idle,
+			ContextTokens:       ctx,
+			CliffRatio:          cliffRatio,
+			Profile:             prof.Name,
+		}
+	}
+	if opts.Config.CheckpointTokens > 0 && ctx >= opts.Config.CheckpointTokens {
+		return Recommendation{
+			Decision:            DecisionCheckpointAndReset,
+			Reason:              fmt.Sprintf("Context (%dk) reached user checkpoint_tokens (%dk); checkpoint and reset.", ctx/1000, opts.Config.CheckpointTokens/1000),
+			EstimatedSavingsPct: savingsPct,
+			CacheWarm:           cacheWarm,
+			IdleDuration:        idle,
+			ContextTokens:       ctx,
+			CliffRatio:          cliffRatio,
+			Profile:             prof.Name,
+		}
+	}
+	if opts.Config.CheckpointTurns > 0 && metrics.TurnCount >= opts.Config.CheckpointTurns {
+		return Recommendation{
+			Decision:            DecisionCheckpointAndReset,
+			Reason:              fmt.Sprintf("Session reached %d turns (checkpoint_turns=%d); checkpoint and reset.", metrics.TurnCount, opts.Config.CheckpointTurns),
 			EstimatedSavingsPct: savingsPct,
 			CacheWarm:           cacheWarm,
 			IdleDuration:        idle,

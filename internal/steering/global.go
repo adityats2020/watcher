@@ -31,6 +31,7 @@ You are operating within an active Watcher Knowledge Base.
    When reaching ~15–20 turns and completing a milestone, proactively ask the user:
    "We have completed [milestone]. Would you like me to checkpoint our progress to topic.md so you have a clean slate to continue?"
 4. Natural Language Action Routing:
+   - Before /clear or /new: Always run watcher checkpoint -m "<summary>" first so decisions and progress are saved.
    - User says "checkpoint" -> Execute: watcher checkpoint -m "<summary>" --completed "<tasks>" --agent "<agent-name>"
    - User says "switch topic to X" -> Execute: watcher switch <X> -m "<summary of work completed>" (and remind user to run /clear or /new, or start a fresh session, so the prior transcript stays on the old topic)
    - User says "new topic X" -> Execute: watcher topic new "<X>"
@@ -156,6 +157,9 @@ prefix_rule(
 	} else {
 		installedPaths = append(installedPaths, fmt.Sprintf("%s (statusLine skipped: %v)", claudeSettingsFile, err))
 	}
+	if err := upsertClaudeHooks(claudeSettingsFile, resolveHookCommand(home, "pre-compact --agent claude"), resolveHookCommand(home, "session-end --agent claude")); err == nil {
+		installedPaths = append(installedPaths, claudeSettingsFile+" (hooks: PreCompact, SessionEnd)")
+	}
 
 	return installedPaths, nil
 }
@@ -174,7 +178,7 @@ func GlobalInstallPlan() ([]string, error) {
 		filepath.Join(home, ".codex", "AGENTS.md") + " (upsert WATCHER_GLOBAL_RULE markers)",
 		filepath.Join(home, ".codex", "rules", "watcher.rules") + " (create/overwrite)",
 		filepath.Join(home, ".gemini", "antigravity-cli", "settings.json") + " (set statusLine)",
-		filepath.Join(home, ".claude", "settings.json") + " (add watcher permissions + statusLine)",
+		filepath.Join(home, ".claude", "settings.json") + " (add watcher permissions + statusLine + PreCompact/SessionEnd hooks)",
 	}, nil
 }
 
@@ -269,6 +273,57 @@ func resolveStatuslineCommand(home string) string {
 	}
 
 	return "watcher statusline"
+}
+
+func resolveHookCommand(home, hookArgs string) string {
+	sl := resolveStatuslineCommand(home)
+	if strings.HasSuffix(sl, " statusline") {
+		return strings.TrimSuffix(sl, "statusline") + "hook " + hookArgs
+	}
+	return "watcher hook " + hookArgs
+}
+
+func upsertClaudeHooks(filePath, preCompactCmd, sessionEndCmd string) error {
+	settings := make(map[string]interface{})
+	if data, err := os.ReadFile(filePath); err == nil && len(bytes.TrimSpace(data)) > 0 {
+		if err := json.Unmarshal(data, &settings); err != nil {
+			return fmt.Errorf("parsing existing settings JSON: %w", err)
+		}
+	}
+	hooks, ok := settings["hooks"].(map[string]interface{})
+	if !ok || hooks == nil {
+		hooks = make(map[string]interface{})
+	}
+	for event, cmd := range map[string]string{
+		"PreCompact": preCompactCmd,
+		"SessionEnd": sessionEndCmd,
+	} {
+		existing, _ := hooks[event].([]interface{})
+		already := false
+		for _, item := range existing {
+			if b, err := json.Marshal(item); err == nil && strings.Contains(string(b), "watcher hook ") {
+				already = true
+				break
+			}
+		}
+		if !already {
+			existing = append(existing, map[string]interface{}{
+				"hooks": []map[string]interface{}{
+					{"type": "command", "command": cmd},
+				},
+			})
+			hooks[event] = existing
+		}
+	}
+	settings["hooks"] = hooks
+	if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {
+		return err
+	}
+	out, err := json.MarshalIndent(settings, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filePath, append(out, '\n'), 0644)
 }
 
 func upsertMarkedMarkdown(filePath, content string) error {

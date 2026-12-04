@@ -77,4 +77,21 @@ func TestEvaluatePolicyDecisions(t *testing.T) {
 			t.Fatalf("expected CHECKPOINT_AND_RESET for cold claude cache, got %s", rec.Decision)
 		}
 	})
+
+	t.Run("UniversalUserConfigTurnsAndTokens", func(t *testing.T) {
+		m := &telemetry.SessionMetrics{
+			Agent:             "agy-cli",
+			TurnCount:         22,
+			LastContextTokens: 45_000,
+			LastTurnAt:        now.Add(-1 * time.Minute),
+		}
+		rec := Evaluate(m, now, EvalOptions{Config: UserConfig{CheckpointTurns: 20}})
+		if rec.Decision != DecisionCheckpointAndReset {
+			t.Fatalf("expected CHECKPOINT_AND_RESET at 22 turns with checkpoint_turns=20, got %s", rec.Decision)
+		}
+		rec2 := Evaluate(m, now, EvalOptions{Config: UserConfig{CheckpointTokens: 40_000}})
+		if rec2.Decision != DecisionCheckpointAndReset {
+			t.Fatalf("expected CHECKPOINT_AND_RESET at 45k tokens with checkpoint_tokens=40k, got %s", rec2.Decision)
+		}
+	})
 }

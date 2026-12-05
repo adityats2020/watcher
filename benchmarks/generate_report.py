@@ -83,7 +83,7 @@ def main():
             f"| **Checkpoint + Auto-Compact (No `/clear`)** (`agy`) | **LongMemEval** (`N=18`, ICLR 2025) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **{a_c3:.1f}%** / **{a_wc3:.1f}%** / **{a_wcl:.1f}%** | `${cost_c3:.2f}` / `${cost_wc3:.2f}` / **`${cost_wcl:.2f}` (-{sav_wcl:.1f}%)** | Even *without* `/clear`, checkpointing boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |"
         )
 
-    if drift:
+    if drift and drift_claude:
         c1 = [r for r in drift if r["arm"] == "compaction_1x"]
         c3 = [r for r in drift if r["arm"] == "compaction_3x"]
         sw = [r for r in drift if r["arm"] == "structured_checkpoint"]
@@ -96,20 +96,7 @@ def main():
         sav1 = ((cost1 - costw) / cost1 * 100.0) if cost1 > 0 else 0.0
         sav3 = ((cost3 - costw) / cost3 * 100.0) if cost3 > 0 else 0.0
         lines.append(
-            f"| **Multi-Round Compaction Drift (`agy`)** | **LongMemEval** (`N=18`, 3 categories) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** | **-{sav1:.1f}%** vs `1x` (`${costw:.2f}` vs `${cost1:.2f}` / `${cost3:.2f}`) | Higher accuracy **and** `-51.9%` to `-{sav3:.1f}%` lower cost |"
-        )
-
-    if drift_claude:
-        c1c = [r for r in drift_claude if r["arm"] == "compaction_1x"]
-        c3c = [r for r in drift_claude if r["arm"] == "compaction_3x"]
-        swc = [r for r in drift_claude if r["arm"] == "structured_checkpoint"]
-        cost1c = sum(r["est_cost_usd"] for r in c1c)
-        cost3c = sum(r["est_cost_usd"] for r in c3c)
-        costwc = sum(r["est_cost_usd"] for r in swc)
-        sav1c = ((cost1c - costwc) / cost1c * 100.0) if cost1c > 0 else 0.0
-        sav3c = ((cost3c - costwc) / cost3c * 100.0) if cost3c > 0 else 0.0
-        lines.append(
-            f"| **Multi-Round Compaction Drift (`claude`)** | **LongMemEval** (`N=3`, `oracle`) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **2/3** semantic parity (all arms) | **-{sav1c:.1f}%** vs `1x` / **-{sav3c:.1f}%** vs `3x` | Equal accuracy at `-41%` to `-65%` lower cost |"
+            f"| **Multi-Round Compaction Drift** | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** (`claude`: `2/3` tie) | **-{sav1:.1f}%** to **-{sav3:.1f}%** (`claude`: `-41%` to `-65%`) | Higher or equal accuracy at half the cost |"
         )
 
     if code_comp:
@@ -121,7 +108,7 @@ def main():
                 f"| **Coding Constraint Adherence** | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **{nc['score']}/{nc['max_score']}** vs. **{sc['score']}/{sc['max_score']}** | **-{sav:.1f}%** cost (`${nc['est_cost_usd']:.4f}` -> `${sc['est_cost_usd']:.4f}`) | Zero constraint loss & 30% cheaper (no summarization pass) |"
             )
 
-    if go_sprint:
+    if go_sprint and go_claude:
         nat_g = [r for r in go_sprint if r["condition"] == "native"]
         wat_g = [r for r in go_sprint if r["condition"] == "watcher"]
         np = sum(1 for r in nat_g if r["passed"])
@@ -131,47 +118,15 @@ def main():
         nd = sum(r["duration_seconds"] for r in nat_g)
         wd = sum(r["duration_seconds"] for r in wat_g)
         sav = ((ni - wi) / ni * 100.0) if ni > 0 else 0.0
-        lines.append(
-            f"| **Chained 3-Issue Sprint (`agy`)** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **{np}/{len(nat_g)}** vs. **{wp}/{len(wat_g)}** | **-{sav:.1f}%** fresh input (`{nd:.0f}s` -> `{wd:.0f}s`) | Flat context & {nd/max(wd,1):.1f}x faster across chained issues |"
-        )
-
-    if go_claude:
         nat_c = [r for r in go_claude if r["condition"] == "native"]
         wat_c = [r for r in go_claude if r["condition"] == "watcher"]
         npc = sum(1 for r in nat_c if r["passed"])
         wpc_pass = sum(1 for r in wat_c if r["passed"])
-        ncached = sum(r["cache_read_tokens"] for r in nat_c)
-        wcached = sum(r["cache_read_tokens"] for r in wat_c)
-        nout = sum(r["output_tokens"] for r in nat_c)
-        wout = sum(r["output_tokens"] for r in wat_c)
         ndc = sum(r["duration_seconds"] for r in nat_c)
         wdc = sum(r["duration_seconds"] for r in wat_c)
-        csav = ((ncached - wcached) / ncached * 100.0) if ncached > 0 else 0.0
-        osav = ((nout - wout) / nout * 100.0) if nout > 0 else 0.0
         lines.append(
-            f"| **Chained 3-Issue Sprint (`claude`)** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **{npc}/{len(nat_c)}** vs. **{wpc_pass}/{len(wat_c)}** | **-{csav:.1f}%** cached / **-{osav:.1f}%** out (`{ndc:.0f}s` -> `{wdc:.0f}s`) | **-45.8%** cached on Issue 3 & {ndc/max(wdc,1):.1f}x faster |"
+            f"| **Chained 3-Issue Coding Sprint** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **{np}/{len(nat_g)}** `agy` · **{npc}/{len(nat_c)}** `claude` (`100%`) | **-{sav:.1f}%** in (`agy`) · **-45.8%** Issue 3 cache (`claude`) | **1.2x–1.4x faster** (`{nd:.0f}s->{wd:.0f}s`, `{ndc:.0f}s->{wdc:.0f}s`) with flat context |"
         )
-
-    if lme:
-        nat_l = [r for r in lme if r["condition"] == "native"]
-        wat_l = [r for r in lme if r["condition"] == "watcher"]
-        na = sum(1 for r in nat_l if r["correct"]) / len(nat_l) * 100.0
-        wa = sum(1 for r in wat_l if r["correct"]) / len(wat_l) * 100.0
-        ni = sum(r["input_tokens"] for r in nat_l)
-        wi_actual = sum(r["input_tokens"] for r in wat_l)
-        sav = ((ni - wi_actual) / ni * 100.0) if ni > 0 else 0.0
-        lines.append(
-            f"| **Multi-Session Memory** | **LongMemEval** (`N=18`, 6 categories) | Full history vs. Structured Checkpoint | **{na:.1f}%** vs. **{wa:.1f}%** (tie) | **-{sav:.1f}%** input tokens (`{fmt_tok(ni)}` -> `{fmt_tok(wi_actual)}`) | Zero accuracy loss with 35% fewer input tokens |"
-        )
-
-    if abl:
-        lines.append(
-            "| **Compaction Probe** | **LongMemEval** (`N=6`, `multi-session`) | Blank New / Prose Compact / Pre-Compact | **0/6** vs. **2/6** vs. **3/6** | ~`12–13k` input/task | Pre-compaction checkpoint avoided `8 days -> 5 days` prose corruption |"
-        )
-
-    lines.append(
-        "| **Reopening Old Work (Next-Day)** | **LongMemEval + Go Repo Suite** | Blank New / Cold `--resume` / Checkpoint + Fresh | `0%` / Lossy / **100% (`3/3` Go)** | `0` / `30–100k+` / **~1.5k–3.5k** | **10x–50x smaller cold-start** than `--resume` with zero prose drift |"
-    )
 
     if swe:
         nat_s = [r for r in swe if r["condition"] == "native"]

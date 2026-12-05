@@ -18,6 +18,7 @@ from run_multicompact_drift import compact_prose, est_cost_usd
 def main():
     parser = argparse.ArgumentParser(description="18-Task Watcher + Compaction vs Compaction Alone")
     parser.add_argument("--dataset", default="benchmarks/datasets/longmemeval_oracle.json")
+    parser.add_argument("--cli", default="agy", choices=["agy", "claude"])
     parser.add_argument("--limit", type=int, default=18)
     parser.add_argument("--out", default="benchmarks/results/tier2_watcher_plus_compaction.jsonl")
     args = parser.parse_args()
@@ -59,20 +60,20 @@ def main():
                     parts.append(f"{m.get('role', 'user')}: {m.get('content', '')[:600]}")
             raw_hist = "\n".join(parts)
 
-            c1, c1_in, c1_out = compact_prose("agy", raw_hist, 1, tmp_dir)
-            c2, c2_in, c2_out = compact_prose("agy", c1 + "\n[Later turn: continued work and verified status.]", 2, tmp_dir)
-            c3, c3_in, c3_out = compact_prose("agy", c2 + "\n[Later turn: wrapped up follow-up checks.]", 3, tmp_dir)
+            c1, c1_in, c1_out = compact_prose(args.cli, raw_hist, 1, tmp_dir)
+            c2, c2_in, c2_out = compact_prose(args.cli, c1 + "\n[Later turn: continued work and verified status.]", 2, tmp_dir)
+            c3, c3_in, c3_out = compact_prose(args.cli, c2 + "\n[Later turn: wrapped up follow-up checks.]", 3, tmp_dir)
             comp_in = c1_in + c2_in + c3_in
             comp_out = c1_out + c2_out + c3_out
 
             topic_md = build_topic_md_from_sessions(sessions, dates, f"Task {qid}")
 
             # Arm 1: Native 3x prose compaction alone (no topic.md)
-            r_c3 = run_cli_prompt("agy", f"Compacted Summary (after 3 compactions):\n{c3}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
+            r_c3 = run_cli_prompt(args.cli, f"Compacted Summary (after 3 compactions):\n{c3}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
             # Arm 2: Watcher checkpoint + 3x prose compaction (user never ran /clear)
-            r_wpc = run_cli_prompt("agy", f"Active Watcher Checkpoint (topic.md):\n{topic_md}\n\nCompacted Session Summary (after 3 compactions):\n{c3}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
+            r_wpc = run_cli_prompt(args.cli, f"Active Watcher Checkpoint (topic.md):\n{topic_md}\n\nCompacted Session Summary (after 3 compactions):\n{c3}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
             # Arm 3: Watcher checkpoint + /clear (clean reset, no compaction)
-            r_wcr = run_cli_prompt("agy", f"{topic_md}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
+            r_wcr = run_cli_prompt(args.cli, f"{topic_md}\n\nCurrent Date: {qdate}\nQuestion: {question}\nAnswer concisely in one short phrase:", tmp_dir)
 
             configs = [
                 ("compaction_3x", r_c3, comp_in, comp_out),

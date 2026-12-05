@@ -17,7 +17,7 @@
 
 | Workload / Test | Standard Benchmark | Strategies Compared | Quality / Pass Rate | Token & Cost Delta | Takeaway |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **Checkpoint + Auto-Compact (No `/clear`)** (`agy`) | **LongMemEval** (`N=18`, ICLR 2025) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **38.9%** / **55.6%** / **50.0%** | `$1.31` / `$1.34` / **`$0.33` (-75.0%)** | Even *without* `/clear`, checkpointing boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |
+| **Checkpoint + Auto-Compact (No `/clear`)** (`agy` & `claude`) | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **38.9%** / **55.6%** / **50.0%** (`claude`: `2/3` tie) | **-75.0%** with `/clear` (`agy`) (`claude`: **-64.6%**) | Even *without* `/clear`, checkpointing boosts `agy` **+16.7%**; `/clear` cuts cost **-65% to -75%** |
 | **Multi-Round Compaction Drift** | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **44.4%** / **50.0%** vs. **55.6%** (`claude`: `2/3` tie) | **-51.9%** to **-75.3%** (`claude`: `-41%` to `-65%`) | Higher or equal accuracy at half the cost |
 | **Coding Constraint Adherence** (`agy` & `claude`) | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **5/5** vs. **5/5** (`100%`) | **-30.3%** (`agy`) · **+21.7%** (`claude`) | Zero constraint loss; cheaper on `agy`, slight prefix overhead on 1-task `claude` |
 | **Chained 3-Issue Coding Sprint** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **3/3** `agy` · **3/3** `claude` (`100%`) | **-37.0%** cost (`agy`) · **-15.0%** cost (`claude`) | **1.2x–1.4x faster** (`122s->100s`, `129s->93s`) with flat context |

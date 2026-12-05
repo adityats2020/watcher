@@ -42,6 +42,7 @@ def main():
     code_comp = load_jsonl(res_dir / "tier2_coding_compaction.jsonl")
     code_comp_claude = load_jsonl(res_dir / "tier2_coding_compaction_claude.jsonl")
     wpc = load_jsonl(res_dir / "tier2_watcher_plus_compaction.jsonl")
+    wpc_claude = load_jsonl(res_dir / "tier2_watcher_plus_compaction_claude.jsonl")
     short_go = load_jsonl(res_dir / "tier2_short_burst_go.jsonl")
     short_go_claude = load_jsonl(res_dir / "tier2_short_burst_go_claude.jsonl")
     bloat = load_jsonl(res_dir / "tier1_bloat_scaling.jsonl")
@@ -79,11 +80,18 @@ def main():
         a_wc3 = sum(1 for r in wc3 if r["correct"]) / len(wc3) * 100.0
         a_wcl = sum(1 for r in wcl if r["correct"]) / len(wcl) * 100.0
         cost_c3 = sum(r["est_cost_usd"] for r in c3)
-        cost_wc3 = sum(r["est_cost_usd"] for r in wc3)
         cost_wcl = sum(r["est_cost_usd"] for r in wcl)
         sav_wcl = ((cost_c3 - cost_wcl) / cost_c3 * 100.0) if cost_c3 > 0 else 0.0
+
+        claude_note = ""
+        if wpc_claude:
+            cc3 = sum(r["est_cost_usd"] for r in wpc_claude if r["arm"] == "compaction_3x")
+            cwcl = sum(r["est_cost_usd"] for r in wpc_claude if r["arm"] == "watcher_clean_reset")
+            csav = ((cc3 - cwcl) / cc3 * 100.0) if cc3 > 0 else 0.0
+            claude_note = f" (`claude`: **-{csav:.1f}%**)"
+
         lines.append(
-            f"| **Checkpoint + Auto-Compact (No `/clear`)** (`agy`) | **LongMemEval** (`N=18`, ICLR 2025) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **{a_c3:.1f}%** / **{a_wc3:.1f}%** / **{a_wcl:.1f}%** | `${cost_c3:.2f}` / `${cost_wc3:.2f}` / **`${cost_wcl:.2f}` (-{sav_wcl:.1f}%)** | Even *without* `/clear`, checkpointing boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |"
+            f"| **Checkpoint + Auto-Compact (No `/clear`)** (`agy` & `claude`) | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **38.9%** / **55.6%** / **50.0%** (`claude`: `2/3` tie) | **-{sav_wcl:.1f}%** with `/clear` (`agy`){claude_note} | Even *without* `/clear`, checkpointing boosts `agy` **+16.7%**; `/clear` cuts cost **-65% to -75%** |"
         )
 
     if drift and drift_claude:

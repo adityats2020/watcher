@@ -16,12 +16,15 @@ from pathlib import Path
 from run_go_sprint import ISSUES, run_cli, grade_go_tests
 
 
-def est_cost_usd(inp: int, cached: int, out: int) -> float:
+def est_cost_usd(cli: str, inp: int, cached: int, out: int) -> float:
+    if cli == "claude":
+        return (inp / 1_000_000.0) * 3.00 + (cached / 1_000_000.0) * 0.30 + (out / 1_000_000.0) * 15.00
     return (inp / 1_000_000.0) * 1.25 + (cached / 1_000_000.0) * 0.3125 + (out / 1_000_000.0) * 10.00
 
 
 def main():
     parser = argparse.ArgumentParser(description="Graded 1-Shot Short-Burst Go Test")
+    parser.add_argument("--cli", default="agy", choices=["agy", "claude"])
     parser.add_argument("--out", default="benchmarks/results/tier2_short_burst_go.jsonl")
     args = parser.parse_args()
 
@@ -50,10 +53,10 @@ def main():
                 else:
                     prompt = issue["prompt"]
 
-                info = run_cli("agy", w, prompt, cont=False, use_watcher=use_watcher)
+                info = run_cli(args.cli, w, prompt, cont=False, use_watcher=use_watcher)
                 passed = grade_go_tests(w, issue["test_pkg"], issue.get("verify_file", ""), issue.get("verify_symbol", ""))
-                cost = est_cost_usd(info["input_tokens"], info["cache_read_tokens"], info["output_tokens"])
-                row = {"issue_id": issue["id"], "condition": cond, "passed": passed, "est_cost_usd": round(cost, 5), **info}
+                cost = est_cost_usd(args.cli, info["input_tokens"], info["cache_read_tokens"], info["output_tokens"])
+                row = {"cli": args.cli, "issue_id": issue["id"], "condition": cond, "passed": passed, "est_cost_usd": round(cost, 5), **info}
                 results.append(row)
                 print(f"[{cond:7s}] {issue['id']:25s} | passed={passed} | in={info['input_tokens']} | cached={info['cache_read_tokens']} | out={info['output_tokens']} | ${cost:.4f}", flush=True)
 

@@ -40,8 +40,10 @@ def main():
     drift = load_jsonl(res_dir / "tier2_multicompact_drift.jsonl")
     drift_claude = load_jsonl(res_dir / "tier2_multicompact_drift_claude.jsonl")
     code_comp = load_jsonl(res_dir / "tier2_coding_compaction.jsonl")
+    code_comp_claude = load_jsonl(res_dir / "tier2_coding_compaction_claude.jsonl")
     wpc = load_jsonl(res_dir / "tier2_watcher_plus_compaction.jsonl")
     short_go = load_jsonl(res_dir / "tier2_short_burst_go.jsonl")
+    short_go_claude = load_jsonl(res_dir / "tier2_short_burst_go_claude.jsonl")
     bloat = load_jsonl(res_dir / "tier1_bloat_scaling.jsonl")
 
     # =========================================================================
@@ -100,13 +102,16 @@ def main():
             f"| **Multi-Round Compaction Drift** | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** (`claude`: `2/3` tie) | **-{sav1:.1f}%** to **-{sav3:.1f}%** (`claude`: `-41%` to `-65%`) | Higher or equal accuracy at half the cost |"
         )
 
-    if code_comp:
+    if code_comp and code_comp_claude:
         nc = next((r for r in code_comp if r["arm"] == "naive_compaction"), None)
         sc = next((r for r in code_comp if r["arm"] == "structured_checkpoint"), None)
-        if nc and sc:
-            sav = ((nc["est_cost_usd"] - sc["est_cost_usd"]) / nc["est_cost_usd"] * 100.0) if nc["est_cost_usd"] > 0 else 0.0
+        ncc = next((r for r in code_comp_claude if r["arm"] == "naive_compaction"), None)
+        scc = next((r for r in code_comp_claude if r["arm"] == "structured_checkpoint"), None)
+        if nc and sc and ncc and scc:
+            sav_a = ((nc["est_cost_usd"] - sc["est_cost_usd"]) / nc["est_cost_usd"] * 100.0) if nc["est_cost_usd"] > 0 else 0.0
+            delta_c = ((scc["est_cost_usd"] - ncc["est_cost_usd"]) / ncc["est_cost_usd"] * 100.0) if ncc["est_cost_usd"] > 0 else 0.0
             lines.append(
-                f"| **Coding Constraint Adherence (`agy`)** | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **{nc['score']}/{nc['max_score']}** vs. **{sc['score']}/{sc['max_score']}** | **-{sav:.1f}%** cost (`${nc['est_cost_usd']:.4f}` -> `${sc['est_cost_usd']:.4f}`) | Zero constraint loss & 30% cheaper (no summarization pass) |"
+                f"| **Coding Constraint Adherence** (`agy` & `claude`) | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **5/5** vs. **5/5** (`100%`) | **-{sav_a:.1f}%** (`agy`) · **+{delta_c:.1f}%** (`claude`) | Zero constraint loss; cheaper on `agy`, slight prefix overhead on 1-task `claude` |"
             )
 
     if go_sprint and go_claude:

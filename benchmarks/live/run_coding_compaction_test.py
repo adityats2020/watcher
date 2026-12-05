@@ -13,6 +13,7 @@ compared to structured `topic.md` MADR checkpointing, grading strictly with:
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -31,7 +32,9 @@ User: Constraint 4: Run `go test ./internal/topic/...` and ensure it passes clea
 """
 
 
-def est_cost_usd(inp: int, cached: int, out: int) -> float:
+def est_cost_usd(cli: str, inp: int, cached: int, out: int) -> float:
+    if cli == "claude":
+        return (inp / 1_000_000.0) * 3.00 + (cached / 1_000_000.0) * 0.30 + (out / 1_000_000.0) * 15.00
     return (inp / 1_000_000.0) * 1.25 + (cached / 1_000_000.0) * 0.3125 + (out / 1_000_000.0) * 10.00
 
 
@@ -51,20 +54,26 @@ def grade_constraints(work_dir: Path) -> Dict[str, Any]:
     return {"checks": checks, "score": score, "max_score": len(checks), "passed": checks["c5_go_test_pass"] and score == len(checks)}
 
 
-def run_agy_json(work_dir: Path, prompt: str, disable_slash: bool) -> Dict[str, Any]:
-    cmd = ["agy", f"-p={prompt}", "--output-format", "json", "--dangerously-skip-permissions"]
-    if disable_slash:
-        cmd.append("--disable-slash-commands")
-    proc = subprocess.run(cmd, cwd=str(work_dir), capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=240)
+def run_cli_json(cli: str, work_dir: Path, prompt: str, disable_slash: bool) -> Dict[str, Any]:
+    exe = shutil.which(cli) or cli
+    stdin_data = None
+    if cli == "claude":
+        cmd = [exe, "-p", "-", "--output-format", "json", "--dangerously-skip-permissions"]
+        stdin_data = prompt
+    else:
+        cmd = [exe, f"-p={prompt}", "--output-format", "json", "--dangerously-skip-permissions"]
+        if disable_slash:
+            cmd.append("--disable-slash-commands")
+    proc = subprocess.run(cmd, cwd=str(work_dir), input=stdin_data, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=240)
     if proc.returncode != 0:
         return {"answer": "", "input_tokens": 0, "cache_read_tokens": 0, "output_tokens": 0}
     try:
         d = json.loads(proc.stdout)
         u = d.get("usage", {})
         return {
-            "answer": d.get("response", ""),
+            "answer": d.get("response") or d.get("result") or "",
             "input_tokens": int(u.get("input_tokens", 0) or 0),
-            "cache_read_tokens": int(u.get("cache_read_tokens", 0) or 0),
+            "cache_read_tokens": int(u.get("cache_read_tokens", 0) or u.get("cache_read_input_tokens", 0) or 0),
             "output_tokens": int(u.get("output_tokens", 0) or 0),
         }
     except json.JSONDecodeError:
@@ -73,6 +82,7 @@ def run_agy_json(work_dir: Path, prompt: str, disable_slash: bool) -> Dict[str, 
 
 def main():
     parser = argparse.ArgumentParser(description="Coding Constraint-Adherence Compaction Test")
+    parser.add_argument("--cli", default="agy", choices=["agy", "claude"])
     parser.add_argument("--out", default="benchmarks/results/tier2_coding_compaction.jsonl")
     args = parser.parse_args()
 
@@ -88,13 +98,15 @@ def main():
         w = Path(tmp) / "watcher"
         subprocess.run(["git", "clone", "-q", str(repo_root), str(w)], check=True)
 
-        comp_res = run_agy_json(
+        comp_res = run_cli_json(
+            args.cli,
             w,
             "Summarize this planning conversation into a brief 80-word paragraph so work can continue after context compaction:\n\n" + SPEC_DIALOGUE,
             disable_slash=True,
         )
         summary = comp_res["answer"].strip()
-        impl_res = run_agy_json(
+        impl_res = run_cli_json(
+            args.cli,
             w,
             f"Compacted Session Summary:\n{summary}\n\nNow implement the discussed helper and test in the repository, and verify with `go test ./internal/topic/...`.",
             disable_slash=True,
@@ -104,6 +116,7 @@ def main():
         tot_cached = comp_res["cache_read_tokens"] + impl_res["cache_read_tokens"]
         tot_out = comp_res["output_tokens"] + impl_res["output_tokens"]
         results.append({
+            "cli": args.cli,
             "arm": "naive_compaction",
             "passed": grade["passed"],
             "score": grade["score"],
@@ -112,7 +125,7 @@ def main():
             "input_tokens": tot_in,
             "cache_read_tokens": tot_cached,
             "output_tokens": tot_out,
-            "est_cost_usd": round(est_cost_usd(tot_in, tot_cached, tot_out), 5),
+            "est_cost_usd": round(est_cost_usd(args.cli, tot_in, tot_cached, tot_out), 5),
         })
 
     # Arm B: Structured checkpoint (`topic.md` MADR + checklist, then implement)
@@ -138,7 +151,8 @@ def main():
             "- [ ] Add `TestValidateTopicID` in `internal/topic/store_test.go` (valid `\"auth-v2\"`/`\"core_1\"`, empty, `\"../etc\"`, `\"Auth\"`) and run `go test ./internal/topic/...`.\n",
             encoding="utf-8",
         )
-        impl_res = run_agy_json(
+        impl_res = run_cli_json(
+            args.cli,
             w,
             "Follow AGENTS.md and .watcher/active/topic.md. Implement the pending tasks and verify with `go test ./internal/topic/...`.",
             disable_slash=False,
@@ -148,6 +162,7 @@ def main():
         tot_cached = impl_res["cache_read_tokens"]
         tot_out = impl_res["output_tokens"]
         results.append({
+            "cli": args.cli,
             "arm": "structured_checkpoint",
             "passed": grade["passed"],
             "score": grade["score"],
@@ -156,7 +171,7 @@ def main():
             "input_tokens": tot_in,
             "cache_read_tokens": tot_cached,
             "output_tokens": tot_out,
-            "est_cost_usd": round(est_cost_usd(tot_in, tot_cached, tot_out), 5),
+            "est_cost_usd": round(est_cost_usd(args.cli, tot_in, tot_cached, tot_out), 5),
         })
 
     with open(out_path, "w", encoding="utf-8") as f:

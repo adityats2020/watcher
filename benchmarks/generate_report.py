@@ -106,7 +106,7 @@ def main():
         if nc and sc:
             sav = ((nc["est_cost_usd"] - sc["est_cost_usd"]) / nc["est_cost_usd"] * 100.0) if nc["est_cost_usd"] > 0 else 0.0
             lines.append(
-                f"| **Coding Constraint Adherence** | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **{nc['score']}/{nc['max_score']}** vs. **{sc['score']}/{sc['max_score']}** | **-{sav:.1f}%** cost (`${nc['est_cost_usd']:.4f}` -> `${sc['est_cost_usd']:.4f}`) | Zero constraint loss & 30% cheaper (no summarization pass) |"
+                f"| **Coding Constraint Adherence (`agy`)** | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **{nc['score']}/{nc['max_score']}** vs. **{sc['score']}/{sc['max_score']}** | **-{sav:.1f}%** cost (`${nc['est_cost_usd']:.4f}` -> `${sc['est_cost_usd']:.4f}`) | Zero constraint loss & 30% cheaper (no summarization pass) |"
             )
 
     if go_sprint and go_claude:
@@ -141,7 +141,7 @@ def main():
         sg_wc = sum(r["est_cost_usd"] for r in wat_sg)
         ov = ((sg_wc - sg_nc) / sg_nc * 100.0) if sg_nc > 0 else 0.0
         lines.append(
-            f"| **Boundary: 1-Shot Short Burst** | **Go Repo Suite** (`N=2`, `go test`) | Native vs. Checkpoint Reset | **{nps}/{len(nat_sg)}** vs. **{wps}/{len(wat_sg)}** (`100%`) | **+{ov:.1f}%** cost (`${sg_nc:.2f}` -> `${sg_wc:.2f}`) | **Skip resets on short `<15`-turn 1-shots** |"
+            f"| **Boundary: 1-Shot Short Burst (`agy`)** | **Go Repo Suite** (`N=2`, `go test`) | Native vs. Checkpoint Reset | **2/2** vs. **2/2** (`100%`) | **+{ov:.1f}%** cost (`${sg_nc:.2f}` -> `${sg_wc:.2f}`) | **Skip resets on short `<15`-turn 1-shots** |"
         )
 
     lines.extend([

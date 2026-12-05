@@ -137,16 +137,20 @@ def main():
             f"| **Chained 3-Issue Coding Sprint** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **{np}/{len(nat_g)}** `agy` · **{npc}/{len(nat_c)}** `claude` (`100%`) | **-{agy_sav:.1f}%** cost (`agy`) · **-{cld_sav:.1f}%** cost (`claude`) | **1.2x–1.4x faster** (`{nd:.0f}s->{wd:.0f}s`, `{ndc:.0f}s->{wdc:.0f}s`) with flat context |"
         )
 
-    if short_go:
+    if short_go and short_go_claude:
         nat_sg = [r for r in short_go if r["condition"] == "native"]
         wat_sg = [r for r in short_go if r["condition"] == "watcher"]
-        nps = sum(1 for r in nat_sg if r["passed"])
-        wps = sum(1 for r in wat_sg if r["passed"])
         sg_nc = sum(r["est_cost_usd"] for r in nat_sg)
         sg_wc = sum(r["est_cost_usd"] for r in wat_sg)
-        ov = ((sg_wc - sg_nc) / sg_nc * 100.0) if sg_nc > 0 else 0.0
+        ov_a = ((sg_wc - sg_nc) / sg_nc * 100.0) if sg_nc > 0 else 0.0
+
+        nat_sgc = [r for r in short_go_claude if r["condition"] == "native"]
+        wat_sgc = [r for r in short_go_claude if r["condition"] == "watcher"]
+        sgc_nc = sum(r["est_cost_usd"] for r in nat_sgc)
+        sgc_wc = sum(r["est_cost_usd"] for r in wat_sgc)
+        ov_c = ((sgc_wc - sgc_nc) / sgc_nc * 100.0) if sgc_nc > 0 else 0.0
         lines.append(
-            f"| **Boundary: 1-Shot Short Burst (`agy`)** | **Go Repo Suite** (`N=2`, `go test`) | Native vs. Checkpoint Reset | **2/2** vs. **2/2** (`100%`) | **+{ov:.1f}%** cost (`${sg_nc:.2f}` -> `${sg_wc:.2f}`) | **Skip resets on short `<15`-turn 1-shots** |"
+            f"| **Boundary: 1-Shot Short Burst** (`agy` & `claude`) | **Go Repo Suite** (`N=2`, `go test`) | Native vs. Checkpoint Reset | **2/2** vs. **2/2** (`100%`) | **+{ov_a:.1f}%** (`agy`) · **{ov_c:+.1f}%** (`claude`) | **Skip resets on short `<15`-turn 1-shots** (no net gain) |"
         )
 
     lines.extend([

@@ -64,8 +64,8 @@ def main():
         "",
         "### 1. Quality & Cost Across Live Coding and Memory Benchmarks",
         "",
-        "| Benchmark / Workload | Strategies Compared | Quality / Pass Rate | Token & Cost Delta | Takeaway |",
-        "| :--- | :--- | :---: | :---: | :--- |",
+        "| Workload / Test | Standard Benchmark | Strategies Compared | Quality / Pass Rate | Token & Cost Delta | Takeaway |",
+        "| :--- | :--- | :--- | :---: | :---: | :--- |",
     ]
 
     if wpc:
@@ -80,7 +80,7 @@ def main():
         cost_wcl = sum(r["est_cost_usd"] for r in wcl)
         sav_wcl = ((cost_c3 - cost_wcl) / cost_c3 * 100.0) if cost_c3 > 0 else 0.0
         lines.append(
-            f"| **Checkpoint + Auto-Compact (No `/clear`)** ({len(c3)} tasks, `agy`) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **{a_c3:.1f}%** / **{a_wc3:.1f}%** / **{a_wcl:.1f}%** | `${cost_c3:.2f}` / `${cost_wc3:.2f}` / **`${cost_wcl:.2f}` (-{sav_wcl:.1f}%)** | Even *without* `/clear`, checkpointing boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |"
+            f"| **Checkpoint + Auto-Compact (No `/clear`)** (`agy`) | **LongMemEval** (`N=18`, ICLR 2025) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **{a_c3:.1f}%** / **{a_wc3:.1f}%** / **{a_wcl:.1f}%** | `${cost_c3:.2f}` / `${cost_wc3:.2f}` / **`${cost_wcl:.2f}` (-{sav_wcl:.1f}%)** | Even *without* `/clear`, checkpointing boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |"
         )
 
     if drift:
@@ -96,7 +96,7 @@ def main():
         sav1 = ((cost1 - costw) / cost1 * 100.0) if cost1 > 0 else 0.0
         sav3 = ((cost3 - costw) / cost3 * 100.0) if cost3 > 0 else 0.0
         lines.append(
-            f"| **Multi-Round Compaction Drift (`agy`)** ({len(sw)} tasks) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** | **-{sav1:.1f}%** vs `1x` (`${costw:.2f}` vs `${cost1:.2f}` / `${cost3:.2f}`) | Higher accuracy **and** `-51.9%` to `-{sav3:.1f}%` lower cost |"
+            f"| **Multi-Round Compaction Drift (`agy`)** | **LongMemEval** (`N=18`, 3 categories) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** | **-{sav1:.1f}%** vs `1x` (`${costw:.2f}` vs `${cost1:.2f}` / `${cost3:.2f}`) | Higher accuracy **and** `-51.9%` to `-{sav3:.1f}%` lower cost |"
         )
 
     if drift_claude:
@@ -109,7 +109,7 @@ def main():
         sav1c = ((cost1c - costwc) / cost1c * 100.0) if cost1c > 0 else 0.0
         sav3c = ((cost3c - costwc) / cost3c * 100.0) if cost3c > 0 else 0.0
         lines.append(
-            f"| **Multi-Round Compaction Drift (`claude`)** (3 tasks) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **2/3** semantic parity (all arms) | **-{sav1c:.1f}%** vs `1x` / **-{sav3c:.1f}%** vs `3x` | Equal accuracy at `-41%` to `-65%` lower cost |"
+            f"| **Multi-Round Compaction Drift (`claude`)** | **LongMemEval** (`N=3`, `oracle`) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **2/3** semantic parity (all arms) | **-{sav1c:.1f}%** vs `1x` / **-{sav3c:.1f}%** vs `3x` | Equal accuracy at `-41%` to `-65%` lower cost |"
         )
 
     if code_comp:
@@ -118,7 +118,7 @@ def main():
         if nc and sc:
             sav = ((nc["est_cost_usd"] - sc["est_cost_usd"]) / nc["est_cost_usd"] * 100.0) if nc["est_cost_usd"] > 0 else 0.0
             lines.append(
-                f"| **Go Coding Constraint Compaction** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **{nc['score']}/{nc['max_score']}** vs. **{sc['score']}/{sc['max_score']}** | **-{sav:.1f}%** cost (`${nc['est_cost_usd']:.4f}` -> `${sc['est_cost_usd']:.4f}`) | Zero constraint loss & 30% cheaper (no summarization pass) |"
+                f"| **Coding Constraint Adherence** | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **{nc['score']}/{nc['max_score']}** vs. **{sc['score']}/{sc['max_score']}** | **-{sav:.1f}%** cost (`${nc['est_cost_usd']:.4f}` -> `${sc['est_cost_usd']:.4f}`) | Zero constraint loss & 30% cheaper (no summarization pass) |"
             )
 
     if go_sprint:
@@ -132,7 +132,7 @@ def main():
         wd = sum(r["duration_seconds"] for r in wat_g)
         sav = ((ni - wi) / ni * 100.0) if ni > 0 else 0.0
         lines.append(
-            f"| **Chained 3-Issue Go Sprint (`agy`)** (`go test`) | Native `--continue` vs. Checkpoint + Fresh | **{np}/{len(nat_g)}** vs. **{wp}/{len(wat_g)}** | **-{sav:.1f}%** fresh input (`{nd:.0f}s` -> `{wd:.0f}s`) | Flat context & {nd/max(wd,1):.1f}x faster across chained issues |"
+            f"| **Chained 3-Issue Sprint (`agy`)** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **{np}/{len(nat_g)}** vs. **{wp}/{len(wat_g)}** | **-{sav:.1f}%** fresh input (`{nd:.0f}s` -> `{wd:.0f}s`) | Flat context & {nd/max(wd,1):.1f}x faster across chained issues |"
         )
 
     if go_claude:
@@ -149,7 +149,7 @@ def main():
         csav = ((ncached - wcached) / ncached * 100.0) if ncached > 0 else 0.0
         osav = ((nout - wout) / nout * 100.0) if nout > 0 else 0.0
         lines.append(
-            f"| **Chained 3-Issue Go Sprint (`claude`)** (`go test`) | Native `--continue` vs. Checkpoint + Fresh | **{npc}/{len(nat_c)}** vs. **{wpc_pass}/{len(wat_c)}** | **-{csav:.1f}%** cached / **-{osav:.1f}%** out (`{ndc:.0f}s` -> `{wdc:.0f}s`) | **-45.8%** cached on Issue 3 & {ndc/max(wdc,1):.1f}x faster |"
+            f"| **Chained 3-Issue Sprint (`claude`)** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **{npc}/{len(nat_c)}** vs. **{wpc_pass}/{len(wat_c)}** | **-{csav:.1f}%** cached / **-{osav:.1f}%** out (`{ndc:.0f}s` -> `{wdc:.0f}s`) | **-45.8%** cached on Issue 3 & {ndc/max(wdc,1):.1f}x faster |"
         )
 
     if lme:
@@ -161,16 +161,16 @@ def main():
         wi_actual = sum(r["input_tokens"] for r in wat_l)
         sav = ((ni - wi_actual) / ni * 100.0) if ni > 0 else 0.0
         lines.append(
-            f"| **LongMemEval** (18 tasks, 6 memory categories) | Full history vs. Structured Checkpoint | **{na:.1f}%** vs. **{wa:.1f}%** (tie) | **-{sav:.1f}%** input tokens (`{fmt_tok(ni)}` -> `{fmt_tok(wi_actual)}`) | Zero accuracy loss with 35% fewer input tokens |"
+            f"| **Multi-Session Memory** | **LongMemEval** (`N=18`, 6 categories) | Full history vs. Structured Checkpoint | **{na:.1f}%** vs. **{wa:.1f}%** (tie) | **-{sav:.1f}%** input tokens (`{fmt_tok(ni)}` -> `{fmt_tok(wi_actual)}`) | Zero accuracy loss with 35% fewer input tokens |"
         )
 
     if abl:
         lines.append(
-            "| **Compaction Ablation** (6 `multi-session` tasks) | Blank New / Prose Compact / Pre-Compact | **0/6** vs. **2/6** vs. **3/6** | ~`12–13k` input/task | Pre-compaction checkpoint avoided `8 days -> 5 days` prose corruption |"
+            "| **Compaction Probe** | **LongMemEval** (`N=6`, `multi-session`) | Blank New / Prose Compact / Pre-Compact | **0/6** vs. **2/6** vs. **3/6** | ~`12–13k` input/task | Pre-compaction checkpoint avoided `8 days -> 5 days` prose corruption |"
         )
 
     lines.append(
-        "| **Reopening Old Work (Next-Day Resume)** | Blank New / Cold `--resume` / Checkpoint + Fresh | `0%` / Lossy / **100% (`3/3` Go)** | `0` / `30–100k+` / **~1.5k–3.5k** | **10x–50x smaller cold-start** than `--resume` with zero prose drift |"
+        "| **Reopening Old Work (Next-Day)** | **LongMemEval + Go Repo Suite** | Blank New / Cold `--resume` / Checkpoint + Fresh | `0%` / Lossy / **100% (`3/3` Go)** | `0` / `30–100k+` / **~1.5k–3.5k** | **10x–50x smaller cold-start** than `--resume` with zero prose drift |"
     )
 
     if swe:
@@ -180,7 +180,7 @@ def main():
         wi = sum(r["input_tokens"] for r in wat_s)
         ov = ((wi - ni) / ni * 100.0) if ni > 0 else 0.0
         lines.append(
-            f"| **Boundary: 1-Shot Short Burst** (`SWE-bench_Verified`, N=3) | Native vs. Checkpoint Reset | *Ungraded (no Docker)* | **+{ov:.1f}%** input overhead | **Skip resets on short `<15`-turn 1-shots** |"
+            f"| **Boundary: 1-Shot Short Burst** | **SWE-bench Verified** (`N=3`) | Native vs. Checkpoint Reset | *Ungraded (no Docker)* | **+{ov:.1f}%** input overhead | **Skip resets on short `<15`-turn 1-shots** |"
         )
 
     lines.extend([

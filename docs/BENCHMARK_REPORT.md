@@ -15,18 +15,18 @@
 
 ### 1. Quality & Cost Across Live Coding and Memory Benchmarks
 
-| Benchmark / Workload | Strategies Compared | Quality / Pass Rate | Token & Cost Delta | Takeaway |
-| :--- | :--- | :---: | :---: | :--- |
-| **Checkpoint + Auto-Compact (No `/clear`)** (18 tasks, `agy`) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **38.9%** / **55.6%** / **50.0%** | `$1.31` / `$1.34` / **`$0.33` (-75.0%)** | Even *without* `/clear`, checkpointing boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |
-| **Multi-Round Compaction Drift (`agy`)** (18 tasks) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **44.4%** / **50.0%** vs. **55.6%** | **-51.9%** vs `1x` (`$0.33` vs `$0.68` / `$1.33`) | Higher accuracy **and** `-51.9%` to `-75.3%` lower cost |
-| **Multi-Round Compaction Drift (`claude`)** (3 tasks) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **2/3** semantic parity (all arms) | **-40.7%** vs `1x` / **-65.1%** vs `3x` | Equal accuracy at `-41%` to `-65%` lower cost |
-| **Go Coding Constraint Compaction** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **5/5** vs. **5/5** | **-30.3%** cost (`$0.0970` -> `$0.0676`) | Zero constraint loss & 30% cheaper (no summarization pass) |
-| **Chained 3-Issue Go Sprint (`agy`)** (`go test`) | Native `--continue` vs. Checkpoint + Fresh | **3/3** vs. **3/3** | **-26.2%** fresh input (`122s` -> `100s`) | Flat context & 1.2x faster across chained issues |
-| **Chained 3-Issue Go Sprint (`claude`)** (`go test`) | Native `--continue` vs. Checkpoint + Fresh | **3/3** vs. **3/3** | **-9.6%** cached / **-23.6%** out (`129s` -> `93s`) | **-45.8%** cached on Issue 3 & 1.4x faster |
-| **LongMemEval** (18 tasks, 6 memory categories) | Full history vs. Structured Checkpoint | **44.4%** vs. **44.4%** (tie) | **-35.2%** input tokens (`326.3k` -> `211.6k`) | Zero accuracy loss with 35% fewer input tokens |
-| **Compaction Ablation** (6 `multi-session` tasks) | Blank New / Prose Compact / Pre-Compact | **0/6** vs. **2/6** vs. **3/6** | ~`12–13k` input/task | Pre-compaction checkpoint avoided `8 days -> 5 days` prose corruption |
-| **Reopening Old Work (Next-Day Resume)** | Blank New / Cold `--resume` / Checkpoint + Fresh | `0%` / Lossy / **100% (`3/3` Go)** | `0` / `30–100k+` / **~1.5k–3.5k** | **10x–50x smaller cold-start** than `--resume` with zero prose drift |
-| **Boundary: 1-Shot Short Burst** (`SWE-bench_Verified`, N=3) | Native vs. Checkpoint Reset | *Ungraded (no Docker)* | **+25.5%** input overhead | **Skip resets on short `<15`-turn 1-shots** |
+| Workload / Test | Standard Benchmark | Strategies Compared | Quality / Pass Rate | Token & Cost Delta | Takeaway |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| **Checkpoint + Auto-Compact (No `/clear`)** (`agy`) | **LongMemEval** (`N=18`, ICLR 2025) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **38.9%** / **55.6%** / **50.0%** | `$1.31` / `$1.34` / **`$0.33` (-75.0%)** | Even *without* `/clear`, checkpointing boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |
+| **Multi-Round Compaction Drift (`agy`)** | **LongMemEval** (`N=18`, 3 categories) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **44.4%** / **50.0%** vs. **55.6%** | **-51.9%** vs `1x` (`$0.33` vs `$0.68` / `$1.33`) | Higher accuracy **and** `-51.9%` to `-75.3%` lower cost |
+| **Multi-Round Compaction Drift (`claude`)** | **LongMemEval** (`N=3`, `oracle`) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **2/3** semantic parity (all arms) | **-40.7%** vs `1x` / **-65.1%** vs `3x` | Equal accuracy at `-41%` to `-65%` lower cost |
+| **Coding Constraint Adherence** | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **5/5** vs. **5/5** | **-30.3%** cost (`$0.0970` -> `$0.0676`) | Zero constraint loss & 30% cheaper (no summarization pass) |
+| **Chained 3-Issue Sprint (`agy`)** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **3/3** vs. **3/3** | **-26.2%** fresh input (`122s` -> `100s`) | Flat context & 1.2x faster across chained issues |
+| **Chained 3-Issue Sprint (`claude`)** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **3/3** vs. **3/3** | **-9.6%** cached / **-23.6%** out (`129s` -> `93s`) | **-45.8%** cached on Issue 3 & 1.4x faster |
+| **Multi-Session Memory** | **LongMemEval** (`N=18`, 6 categories) | Full history vs. Structured Checkpoint | **44.4%** vs. **44.4%** (tie) | **-35.2%** input tokens (`326.3k` -> `211.6k`) | Zero accuracy loss with 35% fewer input tokens |
+| **Compaction Probe** | **LongMemEval** (`N=6`, `multi-session`) | Blank New / Prose Compact / Pre-Compact | **0/6** vs. **2/6** vs. **3/6** | ~`12–13k` input/task | Pre-compaction checkpoint avoided `8 days -> 5 days` prose corruption |
+| **Reopening Old Work (Next-Day)** | **LongMemEval + Go Repo Suite** | Blank New / Cold `--resume` / Checkpoint + Fresh | `0%` / Lossy / **100% (`3/3` Go)** | `0` / `30–100k+` / **~1.5k–3.5k** | **10x–50x smaller cold-start** than `--resume` with zero prose drift |
+| **Boundary: 1-Shot Short Burst** | **SWE-bench Verified** (`N=3`) | Native vs. Checkpoint Reset | *Ungraded (no Docker)* | **+25.5%** input overhead | **Skip resets on short `<15`-turn 1-shots** |
 
 ### 2. Cost vs. Session Length (When Overhead Drops Off)
 

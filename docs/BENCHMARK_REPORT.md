@@ -15,13 +15,20 @@
 
 ### 1. Quality & Cost Across Live Coding and Memory Benchmarks
 
-| Workload / Test | Standard Benchmark | Strategies Compared | Quality / Pass Rate | Token & Cost Delta | Takeaway |
-| :--- | :--- | :--- | :---: | :---: | :--- |
-| **Checkpoint + Auto-Compact (No `/clear`)** (`agy` & `claude`) | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **38.9%** / **55.6%** / **50.0%** (`claude`: `2/3` tie) | **-75.0%** with `/clear` (`agy`) (`claude`: **-64.6%**) | Even *without* `/clear`, checkpointing boosts `agy` **+16.7%**; `/clear` cuts cost **-65% to -75%** |
-| **Multi-Round Compaction Drift** | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **44.4%** / **50.0%** vs. **55.6%** (`claude`: `2/3` tie) | **-51.9%** to **-75.3%** (`claude`: `-41%` to `-65%`) | Higher or equal accuracy at half the cost |
-| **Coding Constraint Adherence** (`agy` & `claude`) | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **5/5** vs. **5/5** (`100%`) | **-30.3%** (`agy`) · **+21.7%** (`claude`) | Zero constraint loss; cheaper on `agy`, slight prefix overhead on 1-task `claude` |
-| **Chained 3-Issue Coding Sprint** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **3/3** `agy` · **3/3** `claude` (`100%`) | **-37.0%** cost (`agy`) · **-15.0%** cost (`claude`) | **1.2x–1.4x faster** (`122s->100s`, `129s->93s`) with flat context |
-| **Boundary: 1-Shot Short Burst** (`agy` & `claude`) | **Go Repo Suite** (`N=2`, `go test`) | Native vs. Checkpoint Reset | **2/2** vs. **2/2** (`100%`) | **+32.1%** (`agy`) · **-3.6%** (`claude`) | **Skip resets on short `<15`-turn 1-shots** (no net gain) |
+| Test & Standard Benchmark | Strategy (Plain English) | `agy` (Quality · Cost) | `claude` (Quality · Cost) |
+| :--- | :--- | :---: | :---: |
+| **1. Long Session + Auto-Compact** (LongMemEval, `N=18` / `N=3`) | ↳ Native Auto-Compact Only | 38.9% · $1.31 | 2/3 · $0.058 |
+| | ↳ **Checkpoint + Auto-Compact (No `/clear`)** | **55.6% (+16.7%)** · $1.34 | 2/3 · $0.057 |
+| | ↳ **Checkpoint + `/clear` (Fresh Session)** | **50.0%** · **$0.33 (-75%)** | 2/3 · **$0.020 (-65%)** |
+| **2. Multi-Round Compaction Drift** (LongMemEval, `N=18` / `N=3`) | ↳ 1x Native Prose Compact | 44.4% · $0.68 | 2/3 · $0.036 |
+| | ↳ 3x Native Prose Compact | 50.0% · $1.33 | 2/3 · $0.061 |
+| | ↳ **Checkpoint + Fresh Session** | **55.6%** · **$0.33 (-52% to -75%)** | 2/3 · **$0.021 (-41% to -65%)** |
+| **3. Coding with Strict Rules** (`Go Repo`, `go test` + 5 checks) | ↳ Native Prose Compact | 5/5 · $0.097 | 5/5 · $0.105 |
+| | ↳ **Structured Checkpoint** | 5/5 · **$0.068 (-30%)** | 5/5 · $0.128 (+22%) |
+| **4. Chained 3-Issue Coding Sprint** (`Go Repo`, `N=3`, `go test`) | ↳ Native `--continue` (Same Chat) | 3/3 (122s) · $0.34 | 3/3 (129s) · $0.21 |
+| | ↳ **Checkpoint + Fresh per Issue** | **3/3 (100s)** · **$0.22 (-37%)** | **3/3 (93s)** · **$0.18 (-15%)** |
+| **5. Short 1-Shot Task (`<15` turns)** (`Go Repo`, `N=2`) | ↳ Native (No Checkpoint) | 2/2 · **$0.10** | 2/2 · $0.13 |
+| | ↳ Checkpoint Reset *(Skip these)* | 2/2 · $0.14 (+32%) | 2/2 · $0.12 (-4%) |
 
 ### 2. Cost vs. Session Length (When Overhead Drops Off)
 

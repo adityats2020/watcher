@@ -68,11 +68,11 @@ def main():
         "",
         "### 1. Quality & Cost Across Live Coding and Memory Benchmarks",
         "",
-        "| Workload / Test | Standard Benchmark | Strategies Compared | Quality / Pass Rate | Token & Cost Delta | Takeaway |",
-        "| :--- | :--- | :--- | :---: | :---: | :--- |",
+        "| Test & Standard Benchmark | Strategy (Plain English) | `agy` (Quality · Cost) | `claude` (Quality · Cost) |",
+        "| :--- | :--- | :---: | :---: |",
     ]
 
-    if wpc:
+    if wpc and wpc_claude:
         c3 = [r for r in wpc if r["arm"] == "compaction_3x"]
         wc3 = [r for r in wpc if r["arm"] == "watcher_plus_compaction_3x"]
         wcl = [r for r in wpc if r["arm"] == "watcher_clean_reset"]
@@ -80,19 +80,20 @@ def main():
         a_wc3 = sum(1 for r in wc3 if r["correct"]) / len(wc3) * 100.0
         a_wcl = sum(1 for r in wcl if r["correct"]) / len(wcl) * 100.0
         cost_c3 = sum(r["est_cost_usd"] for r in c3)
+        cost_wc3 = sum(r["est_cost_usd"] for r in wc3)
         cost_wcl = sum(r["est_cost_usd"] for r in wcl)
         sav_wcl = ((cost_c3 - cost_wcl) / cost_c3 * 100.0) if cost_c3 > 0 else 0.0
 
-        claude_note = ""
-        if wpc_claude:
-            cc3 = sum(r["est_cost_usd"] for r in wpc_claude if r["arm"] == "compaction_3x")
-            cwcl = sum(r["est_cost_usd"] for r in wpc_claude if r["arm"] == "watcher_clean_reset")
-            csav = ((cc3 - cwcl) / cc3 * 100.0) if cc3 > 0 else 0.0
-            claude_note = f" (`claude`: **-{csav:.1f}%**)"
+        cc3 = sum(r["est_cost_usd"] for r in wpc_claude if r["arm"] == "compaction_3x")
+        cwc3 = sum(r["est_cost_usd"] for r in wpc_claude if r["arm"] == "watcher_plus_compaction_3x")
+        cwcl = sum(r["est_cost_usd"] for r in wpc_claude if r["arm"] == "watcher_clean_reset")
+        csav = ((cc3 - cwcl) / cc3 * 100.0) if cc3 > 0 else 0.0
 
-        lines.append(
-            f"| **Checkpoint + Auto-Compact (No `/clear`)** (`agy` & `claude`) | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **38.9%** / **55.6%** / **50.0%** (`claude`: `2/3` tie) | **-{sav_wcl:.1f}%** with `/clear` (`agy`){claude_note} | Even *without* `/clear`, checkpointing boosts `agy` **+16.7%**; `/clear` cuts cost **-65% to -75%** |"
-        )
+        lines.extend([
+            f"| **1. Long Session + Auto-Compact** (LongMemEval, `N=18` / `N=3`) | ↳ Native Auto-Compact Only | {a_c3:.1f}% · ${cost_c3:.2f} | 2/3 · ${cc3:.3f} |",
+            f"| | ↳ **Checkpoint + Auto-Compact (No `/clear`)** | **{a_wc3:.1f}% (+16.7%)** · ${cost_wc3:.2f} | 2/3 · ${cwc3:.3f} |",
+            f"| | ↳ **Checkpoint + `/clear` (Fresh Session)** | **{a_wcl:.1f}%** · **${cost_wcl:.2f} (-{sav_wcl:.0f}%)** | 2/3 · **${cwcl:.3f} (-{csav:.0f}%)** |",
+        ])
 
     if drift and drift_claude:
         c1 = [r for r in drift if r["arm"] == "compaction_1x"]
@@ -106,9 +107,18 @@ def main():
         costw = sum(r["est_cost_usd"] for r in sw)
         sav1 = ((cost1 - costw) / cost1 * 100.0) if cost1 > 0 else 0.0
         sav3 = ((cost3 - costw) / cost3 * 100.0) if cost3 > 0 else 0.0
-        lines.append(
-            f"| **Multi-Round Compaction Drift** | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **{a1:.1f}%** / **{a3:.1f}%** vs. **{aw:.1f}%** (`claude`: `2/3` tie) | **-{sav1:.1f}%** to **-{sav3:.1f}%** (`claude`: `-41%` to `-65%`) | Higher or equal accuracy at half the cost |"
-        )
+
+        cost1c = sum(r["est_cost_usd"] for r in drift_claude if r["arm"] == "compaction_1x")
+        cost3c = sum(r["est_cost_usd"] for r in drift_claude if r["arm"] == "compaction_3x")
+        costwc = sum(r["est_cost_usd"] for r in drift_claude if r["arm"] == "structured_checkpoint")
+        sav1c = ((cost1c - costwc) / cost1c * 100.0) if cost1c > 0 else 0.0
+        sav3c = ((cost3c - costwc) / cost3c * 100.0) if cost3c > 0 else 0.0
+
+        lines.extend([
+            f"| **2. Multi-Round Compaction Drift** (LongMemEval, `N=18` / `N=3`) | ↳ 1x Native Prose Compact | {a1:.1f}% · ${cost1:.2f} | 2/3 · ${cost1c:.3f} |",
+            f"| | ↳ 3x Native Prose Compact | {a3:.1f}% · ${cost3:.2f} | 2/3 · ${cost3c:.3f} |",
+            f"| | ↳ **Checkpoint + Fresh Session** | **{aw:.1f}%** · **${costw:.2f} (-{sav1:.0f}% to -{sav3:.0f}%)** | 2/3 · **${costwc:.3f} (-{sav1c:.0f}% to -{sav3c:.0f}%)** |",
+        ])
 
     if code_comp and code_comp_claude:
         nc = next((r for r in code_comp if r["arm"] == "naive_compaction"), None)
@@ -118,9 +128,10 @@ def main():
         if nc and sc and ncc and scc:
             sav_a = ((nc["est_cost_usd"] - sc["est_cost_usd"]) / nc["est_cost_usd"] * 100.0) if nc["est_cost_usd"] > 0 else 0.0
             delta_c = ((scc["est_cost_usd"] - ncc["est_cost_usd"]) / ncc["est_cost_usd"] * 100.0) if ncc["est_cost_usd"] > 0 else 0.0
-            lines.append(
-                f"| **Coding Constraint Adherence** (`agy` & `claude`) | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **5/5** vs. **5/5** (`100%`) | **-{sav_a:.1f}%** (`agy`) · **+{delta_c:.1f}%** (`claude`) | Zero constraint loss; cheaper on `agy`, slight prefix overhead on 1-task `claude` |"
-            )
+            lines.extend([
+                f"| **3. Coding with Strict Rules** (`Go Repo`, `go test` + 5 checks) | ↳ Native Prose Compact | {nc['score']}/{nc['max_score']} · ${nc['est_cost_usd']:.3f} | {ncc['score']}/{ncc['max_score']} · ${ncc['est_cost_usd']:.3f} |",
+                f"| | ↳ **Structured Checkpoint** | {sc['score']}/{sc['max_score']} · **${sc['est_cost_usd']:.3f} (-{sav_a:.0f}%)** | {scc['score']}/{scc['max_score']} · ${scc['est_cost_usd']:.3f} (+{delta_c:.0f}%) |",
+            ])
 
     if go_sprint and go_claude:
         nat_g = [r for r in go_sprint if r["condition"] == "native"]
@@ -136,14 +147,16 @@ def main():
         nat_c = [r for r in go_claude if r["condition"] == "native"]
         wat_c = [r for r in go_claude if r["condition"] == "watcher"]
         npc = sum(1 for r in nat_c if r["passed"])
+        wpc_pass = sum(1 for r in wat_c if r["passed"])
         cld_nc = (sum(r["input_tokens"] for r in nat_c) * 3.0 + sum(r["cache_read_tokens"] for r in nat_c) * 0.30 + sum(r["output_tokens"] for r in nat_c) * 15.0) / 1e6
         cld_wc = (sum(r["input_tokens"] for r in wat_c) * 3.0 + sum(r["cache_read_tokens"] for r in wat_c) * 0.30 + sum(r["output_tokens"] for r in wat_c) * 15.0) / 1e6
         cld_sav = ((cld_nc - cld_wc) / cld_nc * 100.0) if cld_nc > 0 else 0.0
         ndc = sum(r["duration_seconds"] for r in nat_c)
         wdc = sum(r["duration_seconds"] for r in wat_c)
-        lines.append(
-            f"| **Chained 3-Issue Coding Sprint** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **{np}/{len(nat_g)}** `agy` · **{npc}/{len(nat_c)}** `claude` (`100%`) | **-{agy_sav:.1f}%** cost (`agy`) · **-{cld_sav:.1f}%** cost (`claude`) | **1.2x–1.4x faster** (`{nd:.0f}s->{wd:.0f}s`, `{ndc:.0f}s->{wdc:.0f}s`) with flat context |"
-        )
+        lines.extend([
+            f"| **4. Chained 3-Issue Coding Sprint** (`Go Repo`, `N=3`, `go test`) | ↳ Native `--continue` (Same Chat) | {np}/3 ({nd:.0f}s) · ${agy_nc:.2f} | {npc}/3 ({ndc:.0f}s) · ${cld_nc:.2f} |",
+            f"| | ↳ **Checkpoint + Fresh per Issue** | **{wp}/3 ({wd:.0f}s)** · **${agy_wc:.2f} (-{agy_sav:.0f}%)** | **{wpc_pass}/3 ({wdc:.0f}s)** · **${cld_wc:.2f} (-{cld_sav:.0f}%)** |",
+        ])
 
     if short_go and short_go_claude:
         nat_sg = [r for r in short_go if r["condition"] == "native"]
@@ -157,9 +170,10 @@ def main():
         sgc_nc = sum(r["est_cost_usd"] for r in nat_sgc)
         sgc_wc = sum(r["est_cost_usd"] for r in wat_sgc)
         ov_c = ((sgc_wc - sgc_nc) / sgc_nc * 100.0) if sgc_nc > 0 else 0.0
-        lines.append(
-            f"| **Boundary: 1-Shot Short Burst** (`agy` & `claude`) | **Go Repo Suite** (`N=2`, `go test`) | Native vs. Checkpoint Reset | **2/2** vs. **2/2** (`100%`) | **+{ov_a:.1f}%** (`agy`) · **{ov_c:+.1f}%** (`claude`) | **Skip resets on short `<15`-turn 1-shots** (no net gain) |"
-        )
+        lines.extend([
+            f"| **5. Short 1-Shot Task (`<15` turns)** (`Go Repo`, `N=2`) | ↳ Native (No Checkpoint) | 2/2 · **${sg_nc:.2f}** | 2/2 · ${sgc_nc:.2f} |",
+            f"| | ↳ Checkpoint Reset *(Skip these)* | 2/2 · ${sg_wc:.2f} (+{ov_a:.0f}%) | 2/2 · ${sgc_wc:.2f} ({ov_c:+.0f}%) |",
+        ])
 
     lines.extend([
         "",

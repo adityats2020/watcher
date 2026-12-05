@@ -41,6 +41,7 @@ def main():
     drift_claude = load_jsonl(res_dir / "tier2_multicompact_drift_claude.jsonl")
     code_comp = load_jsonl(res_dir / "tier2_coding_compaction.jsonl")
     wpc = load_jsonl(res_dir / "tier2_watcher_plus_compaction.jsonl")
+    short_go = load_jsonl(res_dir / "tier2_short_burst_go.jsonl")
     bloat = load_jsonl(res_dir / "tier1_bloat_scaling.jsonl")
 
     # =========================================================================
@@ -113,29 +114,34 @@ def main():
         wat_g = [r for r in go_sprint if r["condition"] == "watcher"]
         np = sum(1 for r in nat_g if r["passed"])
         wp = sum(1 for r in wat_g if r["passed"])
-        ni = sum(r["input_tokens"] for r in nat_g)
-        wi = sum(r["input_tokens"] for r in wat_g)
+        agy_nc = (sum(r["input_tokens"] for r in nat_g) * 1.25 + sum(r["cache_read_tokens"] for r in nat_g) * 0.3125 + sum(r["output_tokens"] for r in nat_g) * 10.0) / 1e6
+        agy_wc = (sum(r["input_tokens"] for r in wat_g) * 1.25 + sum(r["cache_read_tokens"] for r in wat_g) * 0.3125 + sum(r["output_tokens"] for r in wat_g) * 10.0) / 1e6
+        agy_sav = ((agy_nc - agy_wc) / agy_nc * 100.0) if agy_nc > 0 else 0.0
         nd = sum(r["duration_seconds"] for r in nat_g)
         wd = sum(r["duration_seconds"] for r in wat_g)
-        sav = ((ni - wi) / ni * 100.0) if ni > 0 else 0.0
+
         nat_c = [r for r in go_claude if r["condition"] == "native"]
         wat_c = [r for r in go_claude if r["condition"] == "watcher"]
         npc = sum(1 for r in nat_c if r["passed"])
-        wpc_pass = sum(1 for r in wat_c if r["passed"])
+        cld_nc = (sum(r["input_tokens"] for r in nat_c) * 3.0 + sum(r["cache_read_tokens"] for r in nat_c) * 0.30 + sum(r["output_tokens"] for r in nat_c) * 15.0) / 1e6
+        cld_wc = (sum(r["input_tokens"] for r in wat_c) * 3.0 + sum(r["cache_read_tokens"] for r in wat_c) * 0.30 + sum(r["output_tokens"] for r in wat_c) * 15.0) / 1e6
+        cld_sav = ((cld_nc - cld_wc) / cld_nc * 100.0) if cld_nc > 0 else 0.0
         ndc = sum(r["duration_seconds"] for r in nat_c)
         wdc = sum(r["duration_seconds"] for r in wat_c)
         lines.append(
-            f"| **Chained 3-Issue Coding Sprint** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **{np}/{len(nat_g)}** `agy` · **{npc}/{len(nat_c)}** `claude` (`100%`) | **-{sav:.1f}%** in (`agy`) · **-45.8%** Issue 3 cache (`claude`) | **1.2x–1.4x faster** (`{nd:.0f}s->{wd:.0f}s`, `{ndc:.0f}s->{wdc:.0f}s`) with flat context |"
+            f"| **Chained 3-Issue Coding Sprint** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **{np}/{len(nat_g)}** `agy` · **{npc}/{len(nat_c)}** `claude` (`100%`) | **-{agy_sav:.1f}%** cost (`agy`) · **-{cld_sav:.1f}%** cost (`claude`) | **1.2x–1.4x faster** (`{nd:.0f}s->{wd:.0f}s`, `{ndc:.0f}s->{wdc:.0f}s`) with flat context |"
         )
 
-    if swe:
-        nat_s = [r for r in swe if r["condition"] == "native"]
-        wat_s = [r for r in swe if r["condition"] == "watcher"]
-        ni = sum(r["input_tokens"] for r in nat_s)
-        wi = sum(r["input_tokens"] for r in wat_s)
-        ov = ((wi - ni) / ni * 100.0) if ni > 0 else 0.0
+    if short_go:
+        nat_sg = [r for r in short_go if r["condition"] == "native"]
+        wat_sg = [r for r in short_go if r["condition"] == "watcher"]
+        nps = sum(1 for r in nat_sg if r["passed"])
+        wps = sum(1 for r in wat_sg if r["passed"])
+        sg_nc = sum(r["est_cost_usd"] for r in nat_sg)
+        sg_wc = sum(r["est_cost_usd"] for r in wat_sg)
+        ov = ((sg_wc - sg_nc) / sg_nc * 100.0) if sg_nc > 0 else 0.0
         lines.append(
-            f"| **Boundary: 1-Shot Short Burst** | **SWE-bench Verified** (`N=3`) | Native vs. Checkpoint Reset | *Ungraded (no Docker)* | **+{ov:.1f}%** input overhead | **Skip resets on short `<15`-turn 1-shots** |"
+            f"| **Boundary: 1-Shot Short Burst** | **Go Repo Suite** (`N=2`, `go test`) | Native vs. Checkpoint Reset | **{nps}/{len(nat_sg)}** vs. **{wps}/{len(wat_sg)}** (`100%`) | **+{ov:.1f}%** cost (`${sg_nc:.2f}` -> `${sg_wc:.2f}`) | **Skip resets on short `<15`-turn 1-shots** |"
         )
 
     lines.extend([

@@ -20,8 +20,8 @@
 | **Checkpoint + Auto-Compact (No `/clear`)** (`agy`) | **LongMemEval** (`N=18`, ICLR 2025) | `3x` Compact vs. Checkpoint+`3x` vs. `/clear` | **38.9%** / **55.6%** / **50.0%** | `$1.31` / `$1.34` / **`$0.33` (-75.0%)** | Even *without* `/clear`, checkpointing boosts accuracy **+16.7%**; adding `/clear` cuts cost **-75%** |
 | **Multi-Round Compaction Drift** | **LongMemEval** (`N=18` `agy` / `N=3` `claude`) | `1x` / `3x` Prose vs. Checkpoint + Fresh | **44.4%** / **50.0%** vs. **55.6%** (`claude`: `2/3` tie) | **-51.9%** to **-75.3%** (`claude`: `-41%` to `-65%`) | Higher or equal accuracy at half the cost |
 | **Coding Constraint Adherence** | **Go Repo Suite** (`go test` + 5 checks) | Prose Compact vs. Structured Checkpoint | **5/5** vs. **5/5** | **-30.3%** cost (`$0.0970` -> `$0.0676`) | Zero constraint loss & 30% cheaper (no summarization pass) |
-| **Chained 3-Issue Coding Sprint** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **3/3** `agy` · **3/3** `claude` (`100%`) | **-26.2%** in (`agy`) · **-45.8%** Issue 3 cache (`claude`) | **1.2x–1.4x faster** (`122s->100s`, `129s->93s`) with flat context |
-| **Boundary: 1-Shot Short Burst** | **SWE-bench Verified** (`N=3`) | Native vs. Checkpoint Reset | *Ungraded (no Docker)* | **+25.5%** input overhead | **Skip resets on short `<15`-turn 1-shots** |
+| **Chained 3-Issue Coding Sprint** | **Go Repo Suite** (`N=3`, `go test`) | Native `--continue` vs. Checkpoint + Fresh | **3/3** `agy` · **3/3** `claude` (`100%`) | **-37.0%** cost (`agy`) · **-15.0%** cost (`claude`) | **1.2x–1.4x faster** (`122s->100s`, `129s->93s`) with flat context |
+| **Boundary: 1-Shot Short Burst** | **Go Repo Suite** (`N=2`, `go test`) | Native vs. Checkpoint Reset | **2/2** vs. **2/2** (`100%`) | **+32.1%** cost (`$0.10` -> `$0.14`) | **Skip resets on short `<15`-turn 1-shots** |
 
 ### 2. Cost vs. Session Length (When Overhead Drops Off)
 

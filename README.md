@@ -29,7 +29,7 @@ watcher demo
 ### 📊 Proven Savings ([Full Benchmark Report](docs/BENCHMARK_REPORT.md))
 | Workload | Native (`--continue` / Auto-Compact) | Watcher (`topic.md` + Fresh Reset) | Impact |
 | :--- | :---: | :---: | :--- |
-| **Chained 3-Issue Go Sprint** (`go test`) | `3/3` pass · `109.4k` fresh in | **`3/3` pass** · **`80.7k` fresh in** | **-26.2% input · 1.2x faster** |
+| **Chained 3-Issue Go Sprint** (`go test`) | `3/3` pass (`$0.34` `agy` / `$0.21` `claude`) | **`3/3` pass (`$0.22` / `$0.18`)** | **-37.0% (`agy`) / -15.0% (`claude`) · 1.2x–1.4x faster** |
 | **18-Task Multi-Round Compaction** | `44.4%`–`50.0%` · `$0.68`–`$1.33` | **`55.6%`** · **`$0.33`** | **Higher accuracy · -52% to -75% cost** |
 | **40-Turn Session Cost Model** | `$1.24` (warm) / `$1.42` (cold) | **`$0.72`** | **-41.9% (warm) / -49.3% (cold)** |
 

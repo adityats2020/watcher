@@ -3,15 +3,15 @@
 [![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-10B981?style=flat-square)](LICENSE)
 
 **Stop hoarding 20 terminal tabs—or burning tokens to context rot.**  
-A keyboard-first **context, session, and live-agent management** cockpit for AI coding CLIs, with a real-time **Active Sessions Hub**, zero-diff topic switching, and automatic tab grouping.
+A keyboard-first **context & live-session cockpit** for AI coding CLIs, with a real-time **Active Sessions Hub**, zero-diff topic switching, and automatic tab grouping.
 
 - **Agents:** Claude Code · Antigravity (`agy` CLI & App) · Gemini CLI · OpenAI Codex · GitHub Copilot
-- **Multiplexers & Windows:** `wmux` · `cmux` · `Herdr` · `tmux` · Windows Terminal · VS Code · Cursor · macOS Terminal/iTerm2
+- **Multiplexers:** `wmux` · `cmux` · `Herdr` · `tmux` *(plus window jump for Windows Terminal, VS Code, Cursor, iTerm2, and Terminal.app)*
 
 > **When to use it:** Built for **long features, incidents, and multi-thread workdays** that you come back to after a break. Skip Watcher for quick one-offs. See the [Benchmark Report](docs/BENCHMARK_REPORT.md) (work in progress).
 
-### ⚡ Live Active Sessions Hub (`watcher hub` or press `2` inside `watcher`)
-See every running AI session across all tools and terminals in one live-updating board—sorted by **🔐 Pending Permission → ❓ Pending Response → ⚙ Currently Working (incl. child shell processes) → 💤 Idle**, grouped by topic. Traverse with **`↑`/`↓`** and press **`Enter`** to jump straight to that session's exact multiplexer tab or OS window.
+### 🧭 Live Active Sessions Hub (`watcher hub` or `[2]` inside `watcher`)
+Track every running AI session in one live board—sorted by **🔐 Pending Permission → ❓ Pending Response → ⚙ Working (incl. child shell commands) → 💤 Idle** and grouped by topic. Arrow through with **`↑`/`↓`** and press **`Enter`** to jump straight to that session's tab or window.
 
 ![Watcher Active Sessions Hub](assets/screenshot-session-hub.png)
 
@@ -61,7 +61,7 @@ Juggling 10–20 parallel threads (features, RFCs, incidents, migrations) across
 | Capability | Raw CLI (`--resume` in folders) | **╰>·_╯ Watcher Cockpit** |
 | :--- | :--- | :--- |
 | **Parallel Threads in One Repo / Home Dir** | ❌ Collides in one flat session list or forces dummy `mkdir`/`cd` folders | ✅ **Unlimited Topics & Subtopics** (`watcher switch`) in the same directory |
-| **Monitoring Live Parallel Agents** | ❌ Hunting through 15 tabs to find which agent is blocked on a permission or question | ✅ **Live Active Sessions Hub** (`watcher hub` / `[2]`) sorted by Permission → Question → Working → Idle, grouped by topic, with `Enter` jump to window |
+| **Monitoring Live Parallel Agents** | ❌ Hunting across 15 tabs to see which agent is blocked or waiting | ✅ **Live Sessions Hub (`watcher hub`)** surfaces pending permissions, questions, and running commands with 1-key `Enter` jump |
 | **Returning After 4 Days** | ❌ Dumped at the bottom of 400 lines of raw chat history | ✅ **Executive MADR Brief (`topic.md`)** + last messages preview on the right pane |
 | **Resuming Past Sessions** | ⚠️ Must remember which directory you started it in | ✅ **Press `Enter` on any `🕒 Session`** under its topic to resume directly |
 | **Token Cost & Context Hygiene** | ❌ $O(T^2)$ token bloat until compaction as sessions drag past 30 turns | ✅ **1-Phrase Checkpointing** distills decisions & tasks so new sessions start lean |
@@ -91,12 +91,12 @@ Launch `watcher` from **any project repository**—or directly from your **home 
 ### 2. Instant Session Transcript Preview & 1-Key Session Resumption (`Enter` / `r`)
 ![Watcher Session Transcript Preview & Resume](assets/screenshot-session-resume.png)
 
-### Zero-Shortcut Ergonomics: One Unified Tree + Live Sessions Hub
-Everything lives in a single navigable tree with a built-in **`[1] Topics │ [2] Hub`** sub-menu. You don't need to memorize complex keychords—just use **`↑`/`↓`** and press **`Enter`**:
-- **Press `Enter` on `⚡ Open Active Sessions Hub...` (or press `2` / run `watcher hub`)** $\to$ Opens the live **Active Sessions Hub** sorted by **🔐 Pending Permission → ❓ Pending Response → ⚙ Currently Working → 💤 Idle** and grouped by topic; press **`Enter`** on any session to jump directly to its multiplexer tab or OS terminal/IDE window.
+### Zero-Shortcut Ergonomics: One Unified Tree + Live Hub
+Everything lives in a single navigable tree with a built-in **`[1] Topics │ [2] Hub`** switcher. You don't need to memorize keychords—just use **`↑`/`↓`** and press **`Enter`**:
+- **Press `Enter` on `⚡ Open Active Sessions Hub...` (or `2`)** $\to$ Switches to the live **Active Sessions Hub**; press **`Enter`** on any running session to jump straight to its multiplexer tab or terminal/IDE window.
 - **Press `Enter` on a Topic (`📁`)** $\to$ Expands its subtopics, collapsed `🕒 Sessions (N)` group, and markdown files.
 - **Press `Enter` on `🚀 Launch AI Session...`** $\to$ Opens the Agent Launcher (`Claude Code`, `Antigravity agy`, `OpenAI Codex`, `GitHub Copilot`) and hands 100% of the terminal window to the agent.
-- **Expand `🕒 Sessions (N)` & highlight any Past Session (`🕒`)** $\to$ Previews the **last few conversation messages** right in the side window; press **`Enter`** to focus a live session or immediately **resume** a past conversation (`agy --conversation <id>`, `claude --resume <id>`, `codex resume <id>`).
+- **Expand `🕒 Sessions (N)` & select any Session (`🕒`)** $\to$ Previews recent messages in the side pane; press **`Enter`** to focus a live session or immediately **resume** a past conversation (`agy --conversation <id>`, `claude --resume <id>`, `codex resume <id>`).
 - **Press `Enter` on `➕ New Subtopic...` or `➕ Create New Topic...`** $\to$ Type a single name (e.g. `"OAuth2 PKCE Flow"`); Watcher auto-generates the slug and MADR template.
 - **Press `t` to Cycle Themes** $\to$ Switches the UI & animated Butterfly-`W` (`> _`) logo across *Industrial Carbon*, *Amber Phosphor*, *Mineral Sage*, and *Hyperion Night*.
 

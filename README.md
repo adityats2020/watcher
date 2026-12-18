@@ -10,9 +10,11 @@ A keyboard-first cockpit for AI coding CLIs with two views in one TUI: a **Topic
 
 > **When to use it:** Built for **long features, incidents, and multi-thread workdays** that you come back to after a break. Skip Watcher for quick one-offs. See the [Benchmark Report](docs/BENCHMARK_REPORT.md) (work in progress).
 
-| Plain Terminal (PowerShell) | Automatic Topic Grouping (`wmux`) |
-| :---: | :---: |
-| ![Watcher PowerShell Demo](assets/powershell-watcher.gif) | ![Watcher wmux Demo](assets/wmux-watcher.gif) |
+#### Plain Terminal (PowerShell)
+![Watcher PowerShell Demo](assets/powershell-watcher.gif)
+
+#### Automatic Topic Grouping (`wmux`)
+![Watcher wmux Demo](assets/wmux-watcher.gif)
 
 ### ⚡ 15-Second Test Drive (Zero Repo/Config Changes)
 ```bash

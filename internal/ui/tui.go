@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/adityats2020/watcher/internal/hub"
 	"github.com/adityats2020/watcher/internal/mux"
 	"github.com/adityats2020/watcher/internal/session"
 	"github.com/adityats2020/watcher/internal/steering"
@@ -70,6 +71,14 @@ type Model struct {
 	CursorBlink      bool
 	IdleTicks        int
 	LiveRefreshTick  int
+	ViewMode         ViewMode
+	HubSessions      []hub.ActiveSession
+	HubSelectedIdx   int
+	HubScrollOffset  int
+	HubLastUpdated   time.Time
+	HubFetching      bool
+	HubRefreshTick   int
+	JumpFunc         func(hub.ActiveSession) (bool, string)
 }
 
 // NewModel initializes the TUI model.
@@ -117,8 +126,24 @@ func NewModel(rootDir string) (Model, error) {
 		BannerTarget:     6,
 		CursorBlink:      true,
 		IdleTicks:        0,
+		ViewMode:         ViewModeTopics,
 	}
 
+	m.refreshHubSessions()
+	m.refreshPreview()
+	return m, nil
+}
+
+// NewHubModel initializes the TUI directly in the Active Sessions Hub view (used by `watcher hub`).
+func NewHubModel(rootDir string) (Model, error) {
+	m, err := NewModel(rootDir)
+	if err != nil {
+		return Model{}, err
+	}
+	m.ViewMode = ViewModeHub
+	m.BannerLines = 0
+	m.BannerTarget = 0
+	m.refreshHubSessions()
 	m.refreshPreview()
 	return m, nil
 }
@@ -144,6 +169,26 @@ func (m Model) selectedTopic() *topic.Topic {
 
 func (m *Model) refreshPreview() {
 	m.Viewport.GotoTop()
+
+	if m.ViewMode == ViewModeHub {
+		if len(m.HubSessions) == 0 || m.HubSelectedIdx < 0 || m.HubSelectedIdx >= len(m.HubSessions) {
+			md := "# ⚡ Active Sessions Hub\n\nNo active AI sessions are currently detected.\n\n- Sessions are automatically sorted by urgency:\n  1. **🔐 Pending Permission** — tool or shell command awaiting approval\n  2. **❓ Pending Response** — question or next-step answer needed\n  3. **⚙ Currently Working** — active tool calls or child shell processes\n  4. **💤 Idle** — ready for your next prompt\n\nPress **`[1]`** to switch to **Topics**, or run `watcher install --global` to enable live status hooks across Claude Code and Gemini CLI."
+			if rendered, err := m.GlamourRender.Render(md); err == nil {
+				m.Viewport.SetContent(rendered)
+			} else {
+				m.Viewport.SetContent(md)
+			}
+			return
+		}
+		md := hub.FormatSessionPreviewMarkdown(m.HubSessions[m.HubSelectedIdx], m.RootDir)
+		if rendered, err := m.GlamourRender.Render(md); err == nil {
+			m.Viewport.SetContent(rendered)
+		} else {
+			m.Viewport.SetContent(md)
+		}
+		return
+	}
+
 	item := m.selectedItem()
 	if item == nil {
 		m.Viewport.SetContent("No topic selected. Press 'n' or select '➕ Create New Topic'.")
@@ -225,6 +270,26 @@ func (m *Model) refreshPreview() {
 			m.Viewport.SetContent(summary)
 		}
 
+	case ItemTypeSessionsGroup:
+		title := "Topic"
+		if item.Topic != nil {
+			title = item.Topic.DisplayTitle()
+		}
+		summary := fmt.Sprintf("# 🕒 Sessions for %s (%d)\n\nPast and active AI sessions for this topic are collapsed here to keep the sidebar clean.\n\n- Press **`Enter`** or **`→`** to expand and browse individual sessions.\n- Select any session and press **`Enter`** to focus a live session or resume a past one.\n- Press **`2`** (or select **`⚡ Open Active Sessions Hub...`**) to monitor all live sessions across topics.", title, item.ArchivedCount)
+		if rendered, err := m.GlamourRender.Render(summary); err == nil {
+			m.Viewport.SetContent(rendered)
+		} else {
+			m.Viewport.SetContent(summary)
+		}
+
+	case ItemTypeActionOpenHub:
+		summary := fmt.Sprintf("# ⚡ Active Sessions Hub (%d active)\n\nView all live AI sessions across topics and tools, grouped by urgency and topic:\n\n1. **🔐 Pending Permission** — tool or shell command awaiting approval\n2. **❓ Pending Response** — question or next-step answer needed\n3. **⚙ Currently Working** — active tools and child shell processes\n4. **💤 Idle** — ready for your next prompt\n\nPress **`Enter`** (or **`2`** anywhere) to open the live Hub.", len(m.HubSessions))
+		if rendered, err := m.GlamourRender.Render(summary); err == nil {
+			m.Viewport.SetContent(rendered)
+		} else {
+			m.Viewport.SetContent(summary)
+		}
+
 	case ItemTypeActionNewRoot:
 		m.Viewport.SetContent(theme.TitleStyle.Render("➕ Create a New Topic") + "\n\nPress 'Enter' to open the topic creation form.")
 	}
@@ -273,6 +338,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ToastMsg = "Process completed cleanly. Knowledge base refreshed."
 		}
 
+	case hubRefreshMsg:
+		m.HubFetching = false
+		m.applyHubSessions(msg.sessions, msg.at)
+		if m.ViewMode == ViewModeHub {
+			m.refreshPreview()
+		}
+		return m, nil
+
 	case animTickMsg:
 		if m.BannerLines != m.BannerTarget {
 			if m.BannerLines > m.BannerTarget {
@@ -284,9 +357,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, scheduleAnimTick(m.BannerLines != m.BannerTarget)
 		}
 
-		// Steady-state tick: blink the '_' cursor eye and auto-collapse banner after ~3.5s
+		// Steady-state tick (~520ms): blink cursor eye, live-poll Session Hub asynchronously,
+		// and refresh topic tree periodically.
 		m.CursorBlink = !m.CursorBlink
 		m.LiveRefreshTick++
+		m.HubRefreshTick++
+
+		var tickCmds []tea.Cmd
 		if m.LiveRefreshTick >= 3 {
 			m.LiveRefreshTick = 0
 			if freshTopics, err := topic.ListTopics(m.RootDir); err == nil {
@@ -299,14 +376,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.SelectedIdx = len(m.TreeItems) - 1
 			}
 		}
+
+		// Live Hub polling: every ~1s when viewing the Hub, every ~2.6s in Topics mode for live badge updates
+		hubInterval := 5
+		if m.ViewMode == ViewModeHub {
+			hubInterval = 2
+		}
+		if m.HubRefreshTick >= hubInterval && !m.HubFetching {
+			m.HubRefreshTick = 0
+			m.HubFetching = true
+			tickCmds = append(tickCmds, fetchHubSessionsCmd(m.RootDir))
+		}
+
 		if m.BannerTarget > 0 {
 			m.IdleTicks++
 			if m.IdleTicks >= 7 {
 				m.BannerTarget = 0
-				return m, scheduleAnimTick(true)
+				tickCmds = append(tickCmds, scheduleAnimTick(true))
+				return m, tea.Batch(tickCmds...)
 			}
 		}
-		return m, scheduleAnimTick(false)
+		tickCmds = append(tickCmds, scheduleAnimTick(false))
+		return m, tea.Batch(tickCmds...)
 
 	case tea.KeyMsg:
 		// 1. New Topic Modal Handling
@@ -410,14 +501,58 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.ActivePane == 1 {
 				m.ActivePane = 0
 				m.ToastMsg = ""
+			} else if m.ViewMode == ViewModeHub {
+				m.ViewMode = ViewModeTopics
+				m.ToastMsg = ""
+				m.adjustTreeScroll()
+				m.refreshPreview()
 			}
 
 		case "tab":
 			m.ActivePane = 1 - m.ActivePane
 
+		case "1":
+			if m.ViewMode != ViewModeTopics {
+				m.ViewMode = ViewModeTopics
+				m.ActivePane = 0
+				m.ToastMsg = ""
+				m.adjustTreeScroll()
+				m.refreshPreview()
+			}
+
+		case "2":
+			if m.ViewMode != ViewModeHub {
+				m.ViewMode = ViewModeHub
+				m.ActivePane = 0
+				m.ToastMsg = ""
+				m.refreshHubSessions()
+				m.refreshPreview()
+			}
+
+		case "H":
+			if m.ViewMode == ViewModeTopics {
+				m.ViewMode = ViewModeHub
+				m.ActivePane = 0
+				m.ToastMsg = ""
+				m.refreshHubSessions()
+				m.refreshPreview()
+			} else {
+				m.ViewMode = ViewModeTopics
+				m.ActivePane = 0
+				m.ToastMsg = ""
+				m.adjustTreeScroll()
+				m.refreshPreview()
+			}
+
 		case "up", "k":
 			if m.ActivePane == 0 {
-				if m.SelectedIdx > 0 {
+				if m.ViewMode == ViewModeHub {
+					if m.HubSelectedIdx > 0 {
+						m.HubSelectedIdx--
+						m.adjustHubScroll()
+						m.refreshPreview()
+					}
+				} else if m.SelectedIdx > 0 {
 					m.SelectedIdx--
 					m.adjustTreeScroll()
 					m.refreshPreview()
@@ -433,7 +568,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "down", "j":
 			if m.ActivePane == 0 {
-				if m.SelectedIdx < len(m.TreeItems)-1 {
+				if m.ViewMode == ViewModeHub {
+					if m.HubSelectedIdx < len(m.HubSessions)-1 {
+						m.HubSelectedIdx++
+						m.adjustHubScroll()
+						m.refreshPreview()
+					}
+				} else if m.SelectedIdx < len(m.TreeItems)-1 {
 					m.SelectedIdx++
 					if m.BannerTarget > 0 {
 						// Smoothly slide the banner up into the header bar as user navigates down
@@ -458,6 +599,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if item != nil && item.Type == ItemTypeArchivedGroup {
 					if !m.ExpandedMap[ArchivedGroupKey] {
 						m.ExpandedMap[ArchivedGroupKey] = true
+						m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+						m.adjustTreeScroll()
+						m.refreshPreview()
+					} else if m.SelectedIdx+1 < len(m.TreeItems) {
+						m.SelectedIdx++
+						m.adjustTreeScroll()
+						m.refreshPreview()
+					}
+				} else if item != nil && item.Type == ItemTypeSessionsGroup && item.Topic != nil {
+					key := SessionsGroupKey(item.Topic.ID)
+					if !m.ExpandedMap[key] {
+						m.ExpandedMap[key] = true
 						m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
 						m.adjustTreeScroll()
 						m.refreshPreview()
@@ -491,6 +644,38 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							m.adjustTreeScroll()
 							m.refreshPreview()
 						}
+					} else if item.Type == ItemTypeSessionsGroup && item.Topic != nil {
+						key := SessionsGroupKey(item.Topic.ID)
+						if m.ExpandedMap[key] {
+							m.ExpandedMap[key] = false
+							m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+							m.adjustTreeScroll()
+							m.refreshPreview()
+						} else {
+							ownerID := item.Topic.ID
+							m.ExpandedMap[ownerID] = false
+							m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+							for i, itm := range m.TreeItems {
+								if itm.Type == ItemTypeTopic && itm.Topic != nil && itm.Topic.ID == ownerID {
+									m.SelectedIdx = i
+									break
+								}
+							}
+							m.adjustTreeScroll()
+							m.refreshPreview()
+						}
+					} else if item.Type == ItemTypeSession && item.Topic != nil {
+						key := SessionsGroupKey(item.Topic.ID)
+						m.ExpandedMap[key] = false
+						m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+						for i, itm := range m.TreeItems {
+							if itm.Type == ItemTypeSessionsGroup && itm.Topic != nil && itm.Topic.ID == item.Topic.ID {
+								m.SelectedIdx = i
+								break
+							}
+						}
+						m.adjustTreeScroll()
+						m.refreshPreview()
 					} else if item.InArchived {
 						if item.Type == ItemTypeTopic && item.Topic != nil {
 							if m.ExpandedMap[item.Topic.ID] {
@@ -578,6 +763,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case "enter":
+			if m.ViewMode == ViewModeHub {
+				if m.HubSelectedIdx >= 0 && m.HubSelectedIdx < len(m.HubSessions) {
+					sess := m.HubSessions[m.HubSelectedIdx]
+					jumpFn := m.JumpFunc
+					if jumpFn == nil {
+						jumpFn = func(s hub.ActiveSession) (bool, string) {
+							return hub.JumpToSession(s, nil)
+						}
+					}
+					_, msg := jumpFn(sess)
+					m.ToastMsg = msg
+				}
+				return m, nil
+			}
+
 			item := m.selectedItem()
 			if item == nil {
 				return m, nil
@@ -619,6 +819,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.ShowNewTopic = true
 
+			case ItemTypeSessionsGroup:
+				if item.Topic != nil {
+					key := SessionsGroupKey(item.Topic.ID)
+					m.ExpandedMap[key] = !m.ExpandedMap[key]
+					m.TreeItems = BuildUnifiedTree(m.RootDir, m.Topics, m.ExpandedMap)
+					m.adjustTreeScroll()
+					m.refreshPreview()
+				}
+
+			case ItemTypeActionOpenHub:
+				m.ViewMode = ViewModeHub
+				m.ActivePane = 0
+				m.ToastMsg = ""
+				m.refreshHubSessions()
+				m.refreshPreview()
+
 			case ItemTypeActionNewRoot:
 				m.NewTopic = modals.NewCreateTopicModal(m.Topics)
 				m.NewTopic.ParentIdx = 0
@@ -645,6 +861,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case "r":
+			if m.ViewMode == ViewModeHub {
+				m.refreshHubSessions()
+				m.refreshPreview()
+				m.ToastMsg = fmt.Sprintf("Refreshed Session Hub (%d active)", len(m.HubSessions))
+				return m, nil
+			}
 			item := m.selectedItem()
 			if item != nil && item.Type == ItemTypeSession && item.Topic != nil && item.SessionRec != nil {
 				return m, m.resumeSession(item.Topic, item.SessionRec)
@@ -745,9 +967,9 @@ func (m *Model) toggleArchiveTopic(curr *topic.Topic) {
 
 func (m *Model) adjustTreeScroll() {
 	bodyHeight := m.computeBodyHeight()
-	headerLines := 3
+	headerLines := 5
 	if m.BannerLines > 0 {
-		headerLines = m.BannerLines + 4
+		headerLines = m.BannerLines + 6
 	}
 	visibleRows := bodyHeight - headerLines
 	if visibleRows < 1 {
@@ -907,7 +1129,11 @@ func (m Model) View() string {
 	innerTreeWidth := max(16, treeWidth-2)
 	innerPreviewWidth := max(20, previewWidth-2)
 
-	treeContent := clampPanelContent(m.renderTreeContent(treeWidth, bodyHeight), innerTreeWidth, bodyHeight)
+	leftRaw := m.renderTreeContent(treeWidth, bodyHeight)
+	if m.ViewMode == ViewModeHub {
+		leftRaw = m.renderHubContent(treeWidth, bodyHeight)
+	}
+	treeContent := clampPanelContent(leftRaw, innerTreeWidth, bodyHeight)
 	previewContent := clampPanelContent(m.Viewport.View(), innerPreviewWidth, bodyHeight)
 
 	treeBorder := theme.InactivePanelBorder
@@ -949,9 +1175,13 @@ func clampPanelContent(content string, maxWidth, exactHeight int) string {
 }
 
 func (m Model) renderHeader() string {
-	curr := m.selectedTopic()
 	topicBreadcrumb := "No Topic"
-	if curr != nil {
+	if m.ViewMode == ViewModeHub {
+		topicBreadcrumb = fmt.Sprintf("⚡ Session Hub (%d)", len(m.HubSessions))
+		if m.HubSelectedIdx >= 0 && m.HubSelectedIdx < len(m.HubSessions) {
+			topicBreadcrumb = "⚡ " + m.HubSessions[m.HubSelectedIdx].DisplayName()
+		}
+	} else if curr := m.selectedTopic(); curr != nil {
 		topicBreadcrumb = curr.DisplayTitle()
 	}
 
@@ -1007,13 +1237,16 @@ func (m Model) renderHeader() string {
 
 func (m Model) renderTreeContent(width, height int) string {
 	var sb strings.Builder
-	visibleRows := height - 3
+	visibleRows := height - 5
 
 	if m.BannerLines > 0 {
 		sb.WriteString(theme.RenderBannerLogoAnimated(m.CursorBlink, m.BannerLines) + "\n")
 		sb.WriteString(lipgloss.NewStyle().Foreground(theme.BorderInactive).Render(strings.Repeat("─", max(10, width-4))) + "\n")
-		visibleRows = height - (m.BannerLines + 4)
+		visibleRows = height - (m.BannerLines + 6)
 	}
+
+	sb.WriteString(m.renderViewSubMenu(width) + "\n")
+	sb.WriteString(lipgloss.NewStyle().Foreground(theme.BorderInactive).Render(strings.Repeat("─", max(10, width-4))) + "\n")
 
 	title := fmt.Sprintf("📁 WORKSPACE TOPICS & TREE (%d items)", len(m.TreeItems))
 	sb.WriteString(lipgloss.NewStyle().Bold(true).Foreground(theme.ElectricCyan).Render(title) + "\n\n")
@@ -1063,21 +1296,36 @@ func (m Model) buildFooterLines(totalWidth int) []string {
 		return wrapFooterText("💡 "+m.ToastMsg, availW)
 	}
 
-	archiveCmd := "[a] Archive"
-	if itm := m.selectedItem(); itm != nil && (itm.InArchived || (itm.Topic != nil && itm.Topic.Status == topic.StatusArchived)) {
-		archiveCmd = "[a] Restore"
-	}
-	tokens := []string{
-		"[←/→] Collapse/Expand",
-		"[Enter] Select/Expand/Resume",
-		"[s] Launch",
-		"[n] New Topic",
-		archiveCmd,
-		"[t] Theme",
-		"[e] Edit",
-		"[Tab] Pane",
-		"[?] Help",
-		"[q] Quit",
+	var tokens []string
+	if m.ViewMode == ViewModeHub {
+		tokens = []string{
+			"[↑/↓] Traverse",
+			"[Enter] Jump to Window",
+			"[r] Refresh",
+			"[1] Topics",
+			"[t] Theme",
+			"[Tab] Details",
+			"[?] Help",
+			"[q] Quit",
+		}
+	} else {
+		archiveCmd := "[a] Archive"
+		if itm := m.selectedItem(); itm != nil && (itm.InArchived || (itm.Topic != nil && itm.Topic.Status == topic.StatusArchived)) {
+			archiveCmd = "[a] Restore"
+		}
+		tokens = []string{
+			"[1/2] Topics/Hub",
+			"[←/→] Collapse/Expand",
+			"[Enter] Select/Expand/Resume",
+			"[s] Launch",
+			"[n] New Topic",
+			archiveCmd,
+			"[t] Theme",
+			"[e] Edit",
+			"[Tab] Pane",
+			"[?] Help",
+			"[q] Quit",
+		}
 	}
 
 	var lines []string
@@ -1177,9 +1425,10 @@ func (m Model) renderHelpModal() string {
 	sb.WriteString(theme.RenderBannerLogo() + "\n\n")
 	sb.WriteString(theme.TitleStyle.Render("KEYBOARD & WORKFLOW GUIDE") + "\n\n")
 	sb.WriteString("Navigation & Unified Tree:\n")
-	sb.WriteString("  [↑/↓ or j/k]   Move selection in tree or scroll preview\n")
+	sb.WriteString("  [1 / 2 or H]   Switch between Topics Tree and Active Sessions Hub\n")
+	sb.WriteString("  [↑/↓ or j/k]   Move selection in tree/hub or scroll preview\n")
 	sb.WriteString("  [←/→ or h/l]   Collapse / Expand topic tree node\n")
-	sb.WriteString("  [Enter]        Expand/collapse topic, resume session, or open file\n")
+	sb.WriteString("  [Enter]        Expand/collapse topic, resume session, or jump to live window\n")
 	sb.WriteString("  [Tab]          Switch focus between Sidebar Tree and Markdown Preview\n")
 	sb.WriteString("  [d / u]        Scroll preview down / up half-page\n\n")
 	sb.WriteString("Quick Actions:\n")

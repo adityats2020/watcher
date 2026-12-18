@@ -68,9 +68,9 @@ func TestBuildUnifiedTree(t *testing.T) {
 	// 1. Collapsed tree
 	expandedMap := make(map[string]bool)
 	collapsedItems := ui.BuildUnifiedTree(tempDir, topics, expandedMap)
-	// Collapsed should have root topic + "➕ Create New Topic..." action
-	if len(collapsedItems) != 2 {
-		t.Fatalf("expected 2 items when root is collapsed, got %d", len(collapsedItems))
+	// Collapsed should have root topic + "⚡ Open Active Sessions Hub..." + "➕ Create New Topic..."
+	if len(collapsedItems) != 3 {
+		t.Fatalf("expected 3 items when root is collapsed, got %d", len(collapsedItems))
 	}
 	if collapsedItems[0].Type != ui.ItemTypeTopic || collapsedItems[0].Topic.ID != "auth-system" {
 		t.Errorf("expected first item to be root topic auth-system")
@@ -78,8 +78,11 @@ func TestBuildUnifiedTree(t *testing.T) {
 	if collapsedItems[0].Expanded {
 		t.Errorf("expected root topic to not be expanded")
 	}
-	if collapsedItems[1].Type != ui.ItemTypeActionNewRoot {
-		t.Errorf("expected second item to be ActionNewRoot")
+	if collapsedItems[1].Type != ui.ItemTypeActionOpenHub {
+		t.Errorf("expected second item to be ActionOpenHub")
+	}
+	if collapsedItems[2].Type != ui.ItemTypeActionNewRoot {
+		t.Errorf("expected third item to be ActionNewRoot")
 	}
 
 	// 2. Expand root topic (subtopic collapsed)
@@ -104,12 +107,16 @@ func TestBuildUnifiedTree(t *testing.T) {
 		t.Errorf("expected item 1 to be ActionLaunch")
 	}
 
-	var hasSubtopic, hasSession, hasFile, hasNewSubtopic, hasNewRoot bool
+	var hasSubtopic, hasSessionsGroup, hasSession, hasFile, hasNewSubtopic, hasNewRoot bool
 	for _, itm := range expandedItems {
 		switch itm.Type {
 		case ui.ItemTypeTopic:
 			if itm.IsSub && itm.Topic.ID == "oauth-provider" {
 				hasSubtopic = true
+			}
+		case ui.ItemTypeSessionsGroup:
+			if itm.Topic != nil && itm.Topic.ID == "auth-system" && !itm.Expanded {
+				hasSessionsGroup = true
 			}
 		case ui.ItemTypeSession:
 			if itm.SessionRec != nil && itm.SessionRec.SessionID == "sess-123" {
@@ -129,8 +136,11 @@ func TestBuildUnifiedTree(t *testing.T) {
 	if !hasSubtopic {
 		t.Errorf("missing subtopic in unified tree")
 	}
-	if !hasSession {
-		t.Errorf("missing session record in unified tree")
+	if !hasSessionsGroup {
+		t.Errorf("expected collapsed Sessions group in unified tree")
+	}
+	if hasSession {
+		t.Errorf("expected individual session record to stay collapsed until Sessions group is expanded")
 	}
 	if !hasFile {
 		t.Errorf("missing topic.md file item in unified tree")
@@ -140,6 +150,19 @@ func TestBuildUnifiedTree(t *testing.T) {
 	}
 	if !hasNewRoot {
 		t.Errorf("missing ActionNewRoot at bottom of unified tree")
+	}
+
+	// 2b. Expand Sessions group -> individual session record appears
+	expandedMap[ui.SessionsGroupKey("auth-system")] = true
+	withSessions := ui.BuildUnifiedTree(tempDir, topics, expandedMap)
+	for _, itm := range withSessions {
+		if itm.Type == ui.ItemTypeSession && itm.SessionRec != nil && itm.SessionRec.SessionID == "sess-123" {
+			hasSession = true
+			break
+		}
+	}
+	if !hasSession {
+		t.Errorf("missing session record after expanding Sessions group")
 	}
 
 	// 3. Expand subtopic as well
@@ -312,10 +335,10 @@ func TestArchivedTopicsGroupedUnderArchivedNode(t *testing.T) {
 	topics := []*topic.Topic{openTop, oldTop}
 	expandedMap := make(map[string]bool)
 
-	// 1. Collapsed Archived group: old-topic hidden at top level, Archived (1) sits above Create New Topic
+	// 1. Collapsed Archived group: old-topic hidden at top level, Archived (1) sits above Open Hub & Create New Topic
 	collapsed := ui.BuildUnifiedTree(tempDir, topics, expandedMap)
-	if len(collapsed) != 3 {
-		t.Fatalf("expected 3 items (open-topic, Archived, Create New Topic), got %d", len(collapsed))
+	if len(collapsed) != 4 {
+		t.Fatalf("expected 4 items (open-topic, Archived, Open Hub, Create New Topic), got %d", len(collapsed))
 	}
 	if collapsed[0].Type != ui.ItemTypeTopic || collapsed[0].Topic.ID != "open-topic" {
 		t.Errorf("expected item 0 to be open-topic")
@@ -323,8 +346,11 @@ func TestArchivedTopicsGroupedUnderArchivedNode(t *testing.T) {
 	if collapsed[1].Type != ui.ItemTypeArchivedGroup || !strings.Contains(collapsed[1].FileName, "Archived (1)") {
 		t.Errorf("expected item 1 to be Archived (1) group, got %+v", collapsed[1])
 	}
-	if collapsed[2].Type != ui.ItemTypeActionNewRoot {
-		t.Errorf("expected item 2 to be ActionNewRoot")
+	if collapsed[2].Type != ui.ItemTypeActionOpenHub {
+		t.Errorf("expected item 2 to be ActionOpenHub")
+	}
+	if collapsed[3].Type != ui.ItemTypeActionNewRoot {
+		t.Errorf("expected item 3 to be ActionNewRoot")
 	}
 
 	// 2. Expanded Archived group: old-topic revealed at Depth 1 with InArchived=true

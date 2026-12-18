@@ -20,13 +20,20 @@ const (
 	ItemTypeActionLaunch
 	ItemTypeActionNewSubtopic
 	ItemTypeActionArchive
+	ItemTypeSessionsGroup
 	ItemTypeSession
 	ItemTypeFile
 	ItemTypeArchivedGroup
 	ItemTypeUntaggedGroup
 	ItemTypeUntaggedSession
+	ItemTypeActionOpenHub
 	ItemTypeActionNewRoot
 )
+
+// SessionsGroupKey returns the ExpandedMap key for a topic's collapsible Sessions group.
+func SessionsGroupKey(topicID string) string {
+	return "__sessions__:" + topicID
+}
 
 // ArchivedGroupKey tracks the collapsed/expanded state of the 🗄️ Archived group in ExpandedMap.
 const ArchivedGroupKey = "__archived__"
@@ -123,7 +130,7 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 						FileName: "🚀 Launch AI Session...",
 					})
 					// Subtopic sessions and files
-					items = appendTopicChildrenInTree(rootDir, sub, 2, false, items)
+					items = appendTopicChildrenInTree(rootDir, sub, 2, false, expandedMap, items)
 					items = append(items, TreeItem{
 						Type:     ItemTypeActionArchive,
 						Topic:    sub,
@@ -134,7 +141,7 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 			}
 
 			// 3. Root Topic Sessions and Files
-			items = appendTopicChildrenInTree(rootDir, t, 1, false, items)
+			items = appendTopicChildrenInTree(rootDir, t, 1, false, expandedMap, items)
 
 			// 4. Quick New Subtopic & Archive Actions
 			items = append(items, TreeItem{
@@ -225,7 +232,7 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 								Depth:      3,
 								FileName:   "🚀 Launch AI Session...",
 							})
-							items = appendTopicChildrenInTree(rootDir, sub, 3, true, items)
+							items = appendTopicChildrenInTree(rootDir, sub, 3, true, expandedMap, items)
 							items = append(items, TreeItem{
 								Type:       ItemTypeActionArchive,
 								Topic:      sub,
@@ -235,7 +242,7 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 							})
 						}
 					}
-					items = appendTopicChildrenInTree(rootDir, t, 2, true, items)
+					items = appendTopicChildrenInTree(rootDir, t, 2, true, expandedMap, items)
 					items = append(items, TreeItem{
 						Type:       ItemTypeActionArchive,
 						Topic:      t,
@@ -266,7 +273,7 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 						Depth:      2,
 						FileName:   "🚀 Launch AI Session...",
 					})
-					items = appendTopicChildrenInTree(rootDir, sub, 2, true, items)
+					items = appendTopicChildrenInTree(rootDir, sub, 2, true, expandedMap, items)
 					items = append(items, TreeItem{
 						Type:       ItemTypeActionArchive,
 						Topic:      sub,
@@ -310,7 +317,21 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 		}
 	}
 
-	// Bottom action to create a new root topic
+	// Direct tree actions: Open Active Sessions Hub & Create New Topic
+	totalLive := 0
+	for _, c := range liveCounts {
+		totalLive += c
+	}
+	hubActionLabel := "⚡ Open Active Sessions Hub..."
+	if totalLive > 0 {
+		hubActionLabel = fmt.Sprintf("⚡ Open Active Sessions Hub (%d live)...", totalLive)
+	}
+	items = append(items, TreeItem{
+		Type:         ItemTypeActionOpenHub,
+		Depth:        0,
+		LiveSessions: totalLive,
+		FileName:     hubActionLabel,
+	})
 	items = append(items, TreeItem{
 		Type:     ItemTypeActionNewRoot,
 		Depth:    0,
@@ -320,26 +341,47 @@ func BuildUnifiedTree(rootDir string, topics []*topic.Topic, expandedMap map[str
 	return items
 }
 
-func appendTopicChildrenInTree(rootDir string, t *topic.Topic, depth int, inArchived bool, items []TreeItem) []TreeItem {
-	// Sessions from sessions.jsonl
+func appendTopicChildrenInTree(rootDir string, t *topic.Topic, depth int, inArchived bool, expandedMap map[string]bool, items []TreeItem) []TreeItem {
+	// Sessions from sessions.jsonl — collapsed by default under a collapsible "🕒 Sessions (N)" node
 	records, _ := session.ListSessions(rootDir, t.ID)
-	liveMap := session.LiveSessionMap(rootDir)
-	for i := len(records) - 1; i >= 0; i-- {
-		rec := records[i]
-		turns := rec.Turns
-		if turns == 0 && len(rec.Messages) > 0 {
-			turns = len(rec.Messages)
+	if len(records) > 0 {
+		liveMap := session.LiveSessionMap(rootDir)
+		liveInGroup := 0
+		for _, rec := range records {
+			if _, isLive := liveMap[rec.SessionID]; isLive {
+				liveInGroup++
+			}
 		}
-		_, isLive := liveMap[rec.SessionID]
+		sessExpanded := expandedMap[SessionsGroupKey(t.ID)]
 		items = append(items, TreeItem{
-			Type:          ItemTypeSession,
+			Type:          ItemTypeSessionsGroup,
 			Topic:         t,
 			InArchived:    inArchived,
-			SessionRec:    &rec,
 			Depth:         depth,
-			IsLiveSession: isLive,
-			FileName:      fmt.Sprintf("🕒 %s (%s, %d turns)", rec.StartedAt.Local().Format("Jan 02 15:04"), rec.Agent, turns),
+			Expanded:      sessExpanded,
+			ArchivedCount: len(records),
+			LiveSessions:  liveInGroup,
+			FileName:      fmt.Sprintf("🕒 Sessions (%d)", len(records)),
 		})
+		if sessExpanded {
+			for i := len(records) - 1; i >= 0; i-- {
+				rec := records[i]
+				turns := rec.Turns
+				if turns == 0 && len(rec.Messages) > 0 {
+					turns = len(rec.Messages)
+				}
+				_, isLive := liveMap[rec.SessionID]
+				items = append(items, TreeItem{
+					Type:          ItemTypeSession,
+					Topic:         t,
+					InArchived:    inArchived,
+					SessionRec:    &rec,
+					Depth:         depth + 1,
+					IsLiveSession: isLive,
+					FileName:      fmt.Sprintf("🕒 %s (%s, %d turns)", rec.StartedAt.Local().Format("Jan 02 15:04"), rec.Agent, turns),
+				})
+			}
+		}
 	}
 
 	// Topic Directory Files (topic.md, sessions.jsonl, etc.)
@@ -436,7 +478,7 @@ func RenderTreeItem(item TreeItem, isSelected bool, width int) string {
 		}
 		return theme.UnselectedRowStyle.Render(" " + row + " ")
 
-	case ItemTypeArchivedGroup, ItemTypeUntaggedGroup:
+	case ItemTypeArchivedGroup, ItemTypeUntaggedGroup, ItemTypeSessionsGroup:
 		arrow := "▶ "
 		if item.Expanded {
 			arrow = "▼ "
@@ -470,8 +512,8 @@ func RenderTreeItem(item TreeItem, isSelected bool, width int) string {
 		}
 		return lipgloss.NewStyle().Foreground(theme.SlateMuted).Render(" " + row + " ")
 
-	case ItemTypeActionLaunch:
-		return renderLeafTreeItem(indent, item.FileName, theme.UnselectedRowStyle, isSelected, width)
+	case ItemTypeActionLaunch, ItemTypeActionOpenHub:
+		return renderLeafTreeItem(indent, item.FileName, lipgloss.NewStyle().Foreground(theme.ElectricCyan).Bold(true), isSelected, width)
 
 	case ItemTypeActionNewSubtopic, ItemTypeActionNewRoot, ItemTypeActionArchive:
 		return renderLeafTreeItem(indent, item.FileName, lipgloss.NewStyle().Foreground(theme.SlateMuted), isSelected, width)

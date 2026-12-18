@@ -28,7 +28,22 @@ import (
 // Version is overridden at release build time via -ldflags "-X main.Version=vX.Y.Z".
 var Version = "v0.1.0"
 
+// forceLocal switches Watcher from Global Hub (~/.watcher) to repo-local .watcher/.
+var forceLocal bool
+
 func main() {
+	// Strip global --local / -l flag before subcommand dispatch
+	filtered := make([]string, 0, len(os.Args))
+	filtered = append(filtered, os.Args[0])
+	for _, a := range os.Args[1:] {
+		if a == "--local" || a == "-l" {
+			forceLocal = true
+			continue
+		}
+		filtered = append(filtered, a)
+	}
+	os.Args = filtered
+
 	if len(os.Args) < 2 {
 		// Launch interactive TUI Cockpit
 		runTUI()
@@ -48,6 +63,8 @@ func main() {
 		cmdCheckpoint()
 	case "status":
 		cmdStatus()
+	case "hub":
+		cmdHub()
 	case "statusline":
 		cmdStatusline()
 	case "stats":
@@ -83,11 +100,36 @@ func getRoot() string {
 		os.Exit(1)
 	}
 
-	root, err := topic.FindWatcherRoot(cwd)
-	if err != nil {
+	if forceLocal || os.Getenv("WATCHER_LOCAL") == "1" {
+		if root, err := topic.FindWatcherRoot(cwd); err == nil {
+			return root
+		}
 		return cwd
 	}
-	return root
+
+	// Inside a Watcher-launched session, always resolve to the hub owning WATCHER_TOPIC_PATH.
+	if tp := strings.TrimSpace(os.Getenv("WATCHER_TOPIC_PATH")); tp != "" {
+		if root, err := topic.FindWatcherRoot(filepath.Dir(tp)); err == nil {
+			return root
+		}
+	}
+
+	// Global-First Hub: prefer ~/.watcher so topics are accessible from any directory.
+	if home, herr := os.UserHomeDir(); herr == nil && home != "" {
+		if info, serr := os.Stat(filepath.Join(home, ".watcher")); serr == nil && info.IsDir() {
+			return home
+		}
+	}
+
+	// Fallback to local repo .watcher if present (e.g., isolated repos or CI).
+	if root, err := topic.FindWatcherRoot(cwd); err == nil {
+		return root
+	}
+
+	if home, herr := os.UserHomeDir(); herr == nil && home != "" {
+		return home
+	}
+	return cwd
 }
 
 func runTUI() {
@@ -1055,7 +1097,16 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	} else {
 		fmt.Printf("\n%s: Handing over terminal to %s...\n", logoBadge, cmdDisplay)
 	}
-	fmt.Printf("  Workspace:     %s\n", root)
+	launchDir := root
+	if cwd, cerr := os.Getwd(); cerr == nil && cwd != "" {
+		launchDir = cwd
+	}
+	launchDir = t.ResolvedWorkspace(launchDir)
+
+	fmt.Printf("  Topic Hub:     %s\n", root)
+	if launchDir != root {
+		fmt.Printf("  Launch Dir:    %s\n", launchDir)
+	}
 	fmt.Printf("  Topic:         %s (%s)\n", t.ID, t.DisplayTitle())
 	fmt.Printf("  Sidebar Group: %s", t.GroupID())
 	if muxEntry != nil && muxEntry.MuxKind != mux.KindNone {
@@ -1067,8 +1118,26 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	fmt.Printf("  Status Line:   Enabled (📌 %s │ ⚡ %d checkpoints)\n", t.ID, len(t.Checkpoints))
 	fmt.Println(strings.Repeat("─", 64))
 
-	cmd := exec.Command(execPath, args...)
-	cmd.Dir = root
+	launchArgs := append([]string{}, args...)
+	if launchDir != root {
+		hubWatcherDir := filepath.Join(root, ".watcher")
+		baseAgent := strings.ToLower(strings.TrimSuffix(filepath.Base(agent), filepath.Ext(agent)))
+		if baseAgent == "claude" || baseAgent == "agy" || baseAgent == "codex" || baseAgent == "copilot" {
+			hasAddDir := false
+			for i := 0; i+1 < len(launchArgs); i++ {
+				if launchArgs[i] == "--add-dir" && launchArgs[i+1] == hubWatcherDir {
+					hasAddDir = true
+					break
+				}
+			}
+			if !hasAddDir {
+				launchArgs = append([]string{"--add-dir", hubWatcherDir}, launchArgs...)
+			}
+		}
+	}
+
+	cmd := exec.Command(execPath, launchArgs...)
+	cmd.Dir = launchDir
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -1144,7 +1213,8 @@ func printHelp() {
 	fmt.Println(theme.RenderBannerLogo())
 	fmt.Println(`
 USAGE:
-  watcher                            Launch interactive TUI Cockpit
+  watcher                            Launch interactive TUI Cockpit (Topics + Session Hub)
+  watcher hub [--once | --json]      Open Active Sessions Hub (sorted by permission/question/working/idle)
   watcher demo [--keep] [--no-tui]   Test-drive Watcher in an isolated temp playground (zero setup changes)
   watcher init                       Initialize .watcher and static AGENTS.md in current dir
   watcher current                    Print selected topic ID

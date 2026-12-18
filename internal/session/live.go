@@ -17,7 +17,11 @@ type LiveSessionLock struct {
 	TopicID        string    `json:"topic_id"`
 	Agent          string    `json:"agent"`
 	PID            int       `json:"pid"`
+	AgentPID       int       `json:"agent_pid,omitempty"`
 	GOOS           string    `json:"goos"`
+	Cwd            string    `json:"cwd,omitempty"`
+	TermProgram    string    `json:"term_program,omitempty"`
+	WTSession      string    `json:"wt_session,omitempty"`
 	MuxKind        string    `json:"mux_kind,omitempty"`
 	MuxWorkspaceID string    `json:"mux_workspace_id,omitempty"`
 	MuxTabID       string    `json:"mux_tab_id,omitempty"`
@@ -88,12 +92,20 @@ func StartLiveSessionWithID(rootDir, topicID, agent, sessionID string) func() {
 	lockPath := filepath.Join(dir, fmt.Sprintf("live-%s-%d-%d.json", safeTopic, pid, now.UnixNano()))
 
 	muxKind, muxWS, muxTab, muxPane := captureCurrentMuxMeta()
+	cwd, _ := os.Getwd()
+	termProg := firstNonEmptyEnv("TERM_PROGRAM", "LC_TERMINAL", "TERMINAL_EMULATOR")
+	if termProg == "" && strings.TrimSpace(os.Getenv("WT_SESSION")) != "" {
+		termProg = "Windows Terminal"
+	}
 	lock := LiveSessionLock{
 		SessionID:      sessionID,
 		TopicID:        topicID,
 		Agent:          agent,
 		PID:            pid,
 		GOOS:           runtime.GOOS,
+		Cwd:            cwd,
+		TermProgram:    termProg,
+		WTSession:      strings.TrimSpace(os.Getenv("WT_SESSION")),
 		MuxKind:        muxKind,
 		MuxWorkspaceID: muxWS,
 		MuxTabID:       muxTab,
@@ -189,6 +201,17 @@ func readActiveLiveLocks(rootDir string) []LiveSessionLock {
 		active = append(active, lock)
 	}
 	return active
+}
+
+// IsProcessAlive reports whether the OS process with the given PID is still running.
+func IsProcessAlive(pid int) bool {
+	return isProcessAlive(pid)
+}
+
+// ActiveLiveLocks returns all currently alive LiveSessionLock records under rootDir,
+// automatically pruning stale locks for exited processes.
+func ActiveLiveLocks(rootDir string) []LiveSessionLock {
+	return readActiveLiveLocks(rootDir)
 }
 
 // LiveSessionMap returns active live session locks keyed by session ID

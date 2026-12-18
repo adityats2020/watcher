@@ -12,6 +12,21 @@ import (
 	"github.com/adityats2020/watcher/internal/ui"
 )
 
+func TestMain(m *testing.M) {
+	tmpHome, err := os.MkdirTemp("", "watcher-ui-test-home-*")
+	if err == nil {
+		defer os.RemoveAll(tmpHome)
+		_ = os.Setenv("HOME", tmpHome)
+		_ = os.Setenv("USERPROFILE", tmpHome)
+	}
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "WATCHER_") {
+			_ = os.Unsetenv(k)
+		}
+	}
+	os.Exit(m.Run())
+}
+
 func setupTestWorkspace(t *testing.T) string {
 	tempDir, err := os.MkdirTemp("", "watcher-ui-test-*")
 	if err != nil {
@@ -427,6 +442,23 @@ func TestTUIEnterOnSessionResumesSession(t *testing.T) {
 		t.Fatalf("NewModel failed: %v", err)
 	}
 
+	// Sessions are collapsed by default under ItemTypeSessionsGroup
+	sessGrpIdx := -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeSession {
+			t.Fatalf("expected sessions to be collapsed by default until Sessions group is expanded")
+		}
+		if itm.Type == ui.ItemTypeSessionsGroup {
+			sessGrpIdx = i
+		}
+	}
+	if sessGrpIdx == -1 {
+		t.Fatalf("expected ItemTypeSessionsGroup in unified tree")
+	}
+	m.SelectedIdx = sessGrpIdx
+	newM, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+
 	sessIdx := -1
 	for i, itm := range m.TreeItems {
 		if itm.Type == ui.ItemTypeSession {
@@ -435,7 +467,7 @@ func TestTUIEnterOnSessionResumesSession(t *testing.T) {
 		}
 	}
 	if sessIdx == -1 {
-		t.Fatalf("expected session item in unified tree")
+		t.Fatalf("expected session item after expanding Sessions group")
 	}
 
 	m.SelectedIdx = sessIdx
@@ -601,6 +633,24 @@ func TestTUIEnterOnLiveSessionFocusesInsteadOfDuplicating(t *testing.T) {
 		t.Fatalf("NewModel failed: %v", err)
 	}
 
+	// Expand collapsed Sessions group first (verify it shows ● LIVE badge even while collapsed)
+	sessGrpIdx := -1
+	for i, itm := range m.TreeItems {
+		if itm.Type == ui.ItemTypeSessionsGroup {
+			sessGrpIdx = i
+			if itm.LiveSessions < 1 {
+				t.Errorf("expected collapsed Sessions group to report LiveSessions >= 1")
+			}
+			break
+		}
+	}
+	if sessGrpIdx == -1 {
+		t.Fatalf("expected ItemTypeSessionsGroup in unified tree")
+	}
+	m.SelectedIdx = sessGrpIdx
+	newM, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = newM.(ui.Model)
+
 	sessIdx := -1
 	for i, itm := range m.TreeItems {
 		if itm.Type == ui.ItemTypeSession && itm.SessionRec != nil && itm.SessionRec.SessionID == sessID {
@@ -615,7 +665,7 @@ func TestTUIEnterOnLiveSessionFocusesInsteadOfDuplicating(t *testing.T) {
 		}
 	}
 	if sessIdx == -1 {
-		t.Fatalf("expected live session item in unified tree")
+		t.Fatalf("expected live session item after expanding Sessions group")
 	}
 
 	m.SelectedIdx = sessIdx

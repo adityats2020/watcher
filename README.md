@@ -3,12 +3,17 @@
 [![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-10B981?style=flat-square)](LICENSE)
 
 **Stop hoarding 20 terminal tabs—or burning tokens to context rot.**  
-A keyboard-first **context & session management** cockpit for AI coding CLIs, with zero-diff topic switching and automatic tab grouping.
+A keyboard-first **context, session, and live-agent management** cockpit for AI coding CLIs, with a real-time **Active Sessions Hub**, zero-diff topic switching, and automatic tab grouping.
 
 - **Agents:** Claude Code · Antigravity (`agy` CLI & App) · Gemini CLI · OpenAI Codex · GitHub Copilot
-- **Multiplexers:** `wmux` · `cmux` · `Herdr` · `tmux`
+- **Multiplexers & Windows:** `wmux` · `cmux` · `Herdr` · `tmux` · Windows Terminal · VS Code · Cursor · macOS Terminal/iTerm2
 
 > **When to use it:** Built for **long features, incidents, and multi-thread workdays** that you come back to after a break. Skip Watcher for quick one-offs. See the [Benchmark Report](docs/BENCHMARK_REPORT.md) (work in progress).
+
+### ⚡ Live Active Sessions Hub (`watcher hub` or press `2` inside `watcher`)
+See every running AI session across all tools and terminals in one live-updating board—sorted by **🔐 Pending Permission → ❓ Pending Response → ⚙ Currently Working (incl. child shell processes) → 💤 Idle**, grouped by topic. Traverse with **`↑`/`↓`** and press **`Enter`** to jump straight to that session's exact multiplexer tab or OS window.
+
+![Watcher Active Sessions Hub](assets/screenshot-session-hub.png)
 
 | Plain Terminal (PowerShell) | Automatic Topic Grouping (`wmux`) |
 | :---: | :---: |
@@ -56,6 +61,7 @@ Juggling 10–20 parallel threads (features, RFCs, incidents, migrations) across
 | Capability | Raw CLI (`--resume` in folders) | **╰>·_╯ Watcher Cockpit** |
 | :--- | :--- | :--- |
 | **Parallel Threads in One Repo / Home Dir** | ❌ Collides in one flat session list or forces dummy `mkdir`/`cd` folders | ✅ **Unlimited Topics & Subtopics** (`watcher switch`) in the same directory |
+| **Monitoring Live Parallel Agents** | ❌ Hunting through 15 tabs to find which agent is blocked on a permission or question | ✅ **Live Active Sessions Hub** (`watcher hub` / `[2]`) sorted by Permission → Question → Working → Idle, grouped by topic, with `Enter` jump to window |
 | **Returning After 4 Days** | ❌ Dumped at the bottom of 400 lines of raw chat history | ✅ **Executive MADR Brief (`topic.md`)** + last messages preview on the right pane |
 | **Resuming Past Sessions** | ⚠️ Must remember which directory you started it in | ✅ **Press `Enter` on any `🕒 Session`** under its topic to resume directly |
 | **Token Cost & Context Hygiene** | ❌ $O(T^2)$ token bloat until compaction as sessions drag past 30 turns | ✅ **1-Phrase Checkpointing** distills decisions & tasks so new sessions start lean |
@@ -85,12 +91,12 @@ Launch `watcher` from **any project repository**—or directly from your **home 
 ### 2. Instant Session Transcript Preview & 1-Key Session Resumption (`Enter` / `r`)
 ![Watcher Session Transcript Preview & Resume](assets/screenshot-session-resume.png)
 
-### Zero-Shortcut Ergonomics: One Unified Tree
-Everything lives in a single navigable tree. You don't need to memorize complex keychords—just use **`↑`/`↓`** and press **`Enter`**:
-- **Press `Enter` on a Topic (`📁`)** $\to$ Expands its subtopics, recorded sessions, and markdown files.
+### Zero-Shortcut Ergonomics: One Unified Tree + Live Sessions Hub
+Everything lives in a single navigable tree with a built-in **`[1] Topics │ [2] Hub`** sub-menu. You don't need to memorize complex keychords—just use **`↑`/`↓`** and press **`Enter`**:
+- **Press `Enter` on `⚡ Open Active Sessions Hub...` (or press `2` / run `watcher hub`)** $\to$ Opens the live **Active Sessions Hub** sorted by **🔐 Pending Permission → ❓ Pending Response → ⚙ Currently Working → 💤 Idle** and grouped by topic; press **`Enter`** on any session to jump directly to its multiplexer tab or OS terminal/IDE window.
+- **Press `Enter` on a Topic (`📁`)** $\to$ Expands its subtopics, collapsed `🕒 Sessions (N)` group, and markdown files.
 - **Press `Enter` on `🚀 Launch AI Session...`** $\to$ Opens the Agent Launcher (`Claude Code`, `Antigravity agy`, `OpenAI Codex`, `GitHub Copilot`) and hands 100% of the terminal window to the agent.
-- **Highlight any Past Session (`🕒`)** $\to$ Previews the **last few conversation messages** right in the side window.
-- **Press `Enter` on a Past Session (`🕒`)** $\to$ Immediately **resumes that exact conversation** in your terminal (`agy --conversation <id>`, `claude --resume <id>`, `codex resume <id>`).
+- **Expand `🕒 Sessions (N)` & highlight any Past Session (`🕒`)** $\to$ Previews the **last few conversation messages** right in the side window; press **`Enter`** to focus a live session or immediately **resume** a past conversation (`agy --conversation <id>`, `claude --resume <id>`, `codex resume <id>`).
 - **Press `Enter` on `➕ New Subtopic...` or `➕ Create New Topic...`** $\to$ Type a single name (e.g. `"OAuth2 PKCE Flow"`); Watcher auto-generates the slug and MADR template.
 - **Press `t` to Cycle Themes** $\to$ Switches the UI & animated Butterfly-`W` (`> _`) logo across *Industrial Carbon*, *Amber Phosphor*, *Mineral Sage*, and *Hyperion Night*.
 
@@ -189,10 +195,11 @@ watcher install --global --dry-run
 watcher install --global
 ```
 
-### 2. Launch the Cockpit Anywhere
-Run `watcher` in any Git repository—or in your home folder (`~`) to manage multi-project threads:
+### 2. Launch the Cockpit or Live Sessions Hub Anywhere
+Run `watcher` in any Git repository—or in your home folder (`~`) to manage multi-project threads—or open the live Active Sessions Hub directly:
 ```bash
-watcher
+watcher          # Topics Cockpit + [2] Active Sessions Hub
+watcher hub      # Open live Active Sessions Hub directly (--once / --json for CLI)
 ```
 
 ### 3. Speak Naturally Inside Your AI Sessions
@@ -203,7 +210,7 @@ Because your agents read `.watcher/active/topic.md` automatically, you never hav
 
 ---
 
-> **Under the Hood:** Subcommands (`watcher checkpoint`, `watcher switch`, `watcher topic new`, `watcher stats`) are documented in [AGENTS.md](AGENTS.md) for your AI agents to invoke automatically—you only need `watcher` (TUI), `watcher demo`, and `watcher install --global`.
+> **Under the Hood:** Subcommands (`watcher checkpoint`, `watcher switch`, `watcher topic new`, `watcher stats`, `watcher hook`) are documented in [AGENTS.md](AGENTS.md) for your AI agents to invoke automatically—you only need `watcher` (TUI), `watcher hub`, `watcher demo`, and `watcher install --global`.
 
 ### 👥 Team Rollout & Git Hygiene
 - **Commit `topic.md`, optional `sessions.jsonl`**: `.watcher/topics/*/topic.md` is clean Markdown designed for PR reviews and cross-engineer handoffs. If parallel branches generate noisy `sessions.jsonl` diffs, add `.watcher/topics/**/sessions.jsonl` to `.gitignore` while keeping `topic.md` tracked.

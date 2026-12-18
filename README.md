@@ -3,17 +3,12 @@
 [![Go: 1.22](https://img.shields.io/badge/Go-1.22-00ADD8?style=flat-square)](go.mod) [![TUI: Bubbletea](https://img.shields.io/badge/TUI-Bubbletea-FF5500?style=flat-square)](internal/ui/tui.go) [![Spec: MADR](https://img.shields.io/badge/Spec-MADR-E09F3E?style=flat-square)](SPEC.md) [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-10B981?style=flat-square)](LICENSE)
 
 **Stop hoarding 20 terminal tabs—or burning tokens to context rot.**  
-A keyboard-first **context & live-session cockpit** for AI coding CLIs, with a real-time **Active Sessions Hub**, zero-diff topic switching, and automatic tab grouping.
+A keyboard-first cockpit for AI coding CLIs with two views in one TUI: a **Topics & MADR Tree (`[1]`)** for zero-diff context switching and automatic tab grouping, plus a live **Active Sessions Hub (`[2]` / `watcher hub`)** to monitor and jump to any running agent window.
 
 - **Agents:** Claude Code · Antigravity (`agy` CLI & App) · Gemini CLI · OpenAI Codex · GitHub Copilot
 - **Multiplexers:** `wmux` · `cmux` · `Herdr` · `tmux` *(plus window jump for Windows Terminal, VS Code, Cursor, iTerm2, and Terminal.app)*
 
 > **When to use it:** Built for **long features, incidents, and multi-thread workdays** that you come back to after a break. Skip Watcher for quick one-offs. See the [Benchmark Report](docs/BENCHMARK_REPORT.md) (work in progress).
-
-### 🧭 Live Active Sessions Hub (`watcher hub` or `[2]` inside `watcher`)
-Track every running AI session in one live board—sorted by **🔐 Pending Permission → ❓ Pending Response → ⚙ Working (incl. child shell commands) → 💤 Idle** and grouped by topic. Arrow through with **`↑`/`↓`** and press **`Enter`** to jump straight to that session's tab or window.
-
-![Watcher Active Sessions Hub](assets/screenshot-session-hub.png)
 
 | Plain Terminal (PowerShell) | Automatic Topic Grouping (`wmux`) |
 | :---: | :---: |
@@ -83,12 +78,16 @@ All 4 CLIs receive full terminal handover, `$WATCHER_TOPIC_PATH` env injection, 
 
 ## 🖥️ Inside the Cockpit
 
-Launch `watcher` from **any project repository**—or directly from your **home directory (`~`)** as your personal engineering mission control:
+Launch `watcher` from **any project repository**—or directly from your **home directory (`~`)** as your personal engineering mission control. Switch between **Topics (`[1]`)** and the **Live Active Sessions Hub (`[2]`)** at any time:
 
-### 1. Topic Hierarchy & Live MADR Knowledge Base Preview
+### 1. Live Active Sessions Hub (`[2]` inside `watcher`, or `watcher hub`)
+Track every running AI session in one live board—sorted by **🔐 Pending Permission → ❓ Pending Response → ⚙ Working (incl. child shell commands) → 💤 Idle** and grouped by topic. Arrow through with **`↑`/`↓`** and press **`Enter`** to jump straight to that session's multiplexer tab or OS window.
+![Watcher Active Sessions Hub](assets/screenshot-session-hub.png)
+
+### 2. Topic Hierarchy & Live MADR Knowledge Base Preview
 ![Watcher TUI Cockpit](assets/screenshot-cockpit.png)
 
-### 2. Instant Session Transcript Preview & 1-Key Session Resumption (`Enter` / `r`)
+### 3. Instant Session Transcript Preview & 1-Key Session Resumption (`Enter` / `r`)
 ![Watcher Session Transcript Preview & Resume](assets/screenshot-session-resume.png)
 
 ### Zero-Shortcut Ergonomics: One Unified Tree + Live Hub

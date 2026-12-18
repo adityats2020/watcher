@@ -11,6 +11,21 @@ import (
 	"github.com/adityats2020/watcher/internal/topic"
 )
 
+func TestMain(m *testing.M) {
+	tmpHome, err := os.MkdirTemp("", "watcher-steering-test-home-*")
+	if err == nil {
+		defer os.RemoveAll(tmpHome)
+		_ = os.Setenv("HOME", tmpHome)
+		_ = os.Setenv("USERPROFILE", tmpHome)
+	}
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "WATCHER_") {
+			_ = os.Unsetenv(k)
+		}
+	}
+	os.Exit(m.Run())
+}
+
 func TestSteeringAndActiveTopic(t *testing.T) {
 	tempDir, err := os.MkdirTemp("", "steering-test-*")
 	if err != nil {

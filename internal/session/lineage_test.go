@@ -135,3 +135,36 @@ func TestBuildResumeCommandArgsAcrossAllAgents(t *testing.T) {
 		}
 	}
 }
+
+// A repo with its own .watcher hub must not collect session records for a topic that lives in
+// the home hub; they go next to the topic's own topic.md.
+func TestRecordSessionRoutesToOwnerHub(t *testing.T) {
+	home := t.TempDir()
+	repo := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("WATCHER_TOPIC_PATH", "")
+	globalTopic := filepath.Join(home, ".watcher", "topics", "proj", "subtopics", "bench")
+	if err := os.MkdirAll(globalTopic, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, ".watcher", "topics", "demo"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.RecordSession(repo, "bench", session.SessionRecord{SessionID: "s1", TopicID: "bench", Agent: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(globalTopic, "sessions.jsonl")); err != nil {
+		t.Fatalf("expected the record in the owning hub: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".watcher", "topics", "bench")); err == nil {
+		t.Fatalf("a ghost topic dir was created in the repo hub")
+	}
+	// A topic the repo hub does own stays there.
+	if err := session.RecordSession(repo, "demo", session.SessionRecord{SessionID: "s2", TopicID: "demo"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".watcher", "topics", "demo", "sessions.jsonl")); err != nil {
+		t.Fatalf("repo-owned topic should keep its records: %v", err)
+	}
+}

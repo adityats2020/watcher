@@ -74,10 +74,14 @@ func (m *Mutator) AppendCheckpoint(t *topic.Topic, agent, summary string) (strin
 		parts := strings.Split(t.BodyMarkdown, "## 5. Checkpoint History")
 		sec := parts[1]
 		lines := strings.Split(sec, "\n")
+		// Append after the last row of the FIRST table under the heading; later tables
+		// (notes or result tables added below the history) must not receive checkpoint rows.
 		lastRowIdx := -1
 		for i, line := range lines {
 			if strings.HasPrefix(strings.TrimSpace(line), "|") {
 				lastRowIdx = i
+			} else if lastRowIdx >= 0 {
+				break
 			}
 		}
 		if lastRowIdx >= 0 {

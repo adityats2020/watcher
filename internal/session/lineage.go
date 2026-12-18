@@ -153,12 +153,68 @@ func saveSessionsUnlocked(rootDir, topicID string, records []SessionRecord) erro
 	return atomicWriteFile(sessFile, []byte(sb.String()), 0644)
 }
 
+// topicDirExists reports whether rootDir's hub has a directory for topicID (root topic or subtopic).
+func topicDirExists(rootDir, topicID string) bool {
+	if rootDir == "" || topicID == "" {
+		return false
+	}
+	topicsDir := filepath.Join(rootDir, ".watcher", "topics")
+	if fi, err := os.Stat(filepath.Join(topicsDir, topicID)); err == nil && fi.IsDir() {
+		return true
+	}
+	entries, err := os.ReadDir(topicsDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		if fi, err := os.Stat(filepath.Join(topicsDir, e.Name(), "subtopics", topicID)); err == nil && fi.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
+// OwnerHubRoot returns the hub root whose .watcher/topics holds topicID, so session records are
+// written next to the topic's own topic.md. If rootDir's hub lacks the topic (for example a repo
+// with its own .watcher hub while the topic lives in the global ~/.watcher hub), it tries the hub
+// that owns $WATCHER_TOPIC_PATH, then the home hub. Otherwise rootDir is returned unchanged.
+func OwnerHubRoot(rootDir, topicID string) string {
+	if topicID == "" || topicDirExists(rootDir, topicID) {
+		return rootDir
+	}
+	var candidates []string
+	if tp := strings.TrimSpace(os.Getenv("WATCHER_TOPIC_PATH")); tp != "" {
+		for dir := filepath.Dir(tp); ; dir = filepath.Dir(dir) {
+			if filepath.Base(dir) == ".watcher" {
+				candidates = append(candidates, filepath.Dir(dir))
+				break
+			}
+			if parent := filepath.Dir(dir); parent == dir {
+				break
+			}
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		candidates = append(candidates, home)
+	}
+	for _, c := range candidates {
+		if c != rootDir && topicDirExists(c, topicID) {
+			return c
+		}
+	}
+	return rootDir
+}
+
 // RecordSession appends a session entry to .watcher/topics/<topic-id>/sessions.jsonl under lock.
 func RecordSession(rootDir, topicID string, rec SessionRecord) error {
 	if rec.StartedAt.IsZero() {
 		rec.StartedAt = inferStartTime(rec.SessionID)
 	}
 
+	rootDir = OwnerHubRoot(rootDir, topicID)
 	return withFileLock(sessionsLockPath(rootDir, topicID), func() error {
 		sessFile := resolveSessionsFilePath(rootDir, topicID)
 		_ = os.MkdirAll(filepath.Dir(sessFile), 0755)
@@ -429,6 +485,7 @@ func SyncSessionFromTranscript(opts SyncOptions) error {
 	if opts.RootDir == "" || opts.TopicID == "" {
 		return fmt.Errorf("RootDir and TopicID are required")
 	}
+	opts.RootDir = OwnerHubRoot(opts.RootDir, opts.TopicID)
 
 	return withFileLock(sessionsLockPath(opts.RootDir, opts.TopicID), func() error {
 		now := time.Now().UTC()

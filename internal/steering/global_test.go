@@ -45,7 +45,7 @@ func TestInstallGlobalRulesFreshAndIdempotent(t *testing.T) {
 		t.Errorf("expected at least 5 watcher allow rules, got %v", allow)
 	}
 
-	// Idempotent second run must not duplicate allow rules
+	// Idempotent second run must not duplicate allow rules or hooks
 	if _, err := InstallGlobalRules(); err != nil {
 		t.Fatalf("second InstallGlobalRules failed: %v", err)
 	}
@@ -55,6 +55,39 @@ func TestInstallGlobalRulesFreshAndIdempotent(t *testing.T) {
 	allow2 := parsed2["permissions"].(map[string]interface{})["allow"].([]interface{})
 	if len(allow2) != len(allow) {
 		t.Errorf("expected idempotent allow list length %d, got %d", len(allow), len(allow2))
+	}
+
+	// Verify cross-AI hooks & rules were installed cleanly
+	for _, check := range []struct {
+		path    string
+		substrs []string
+	}{
+		{filepath.Join(home, ".gemini", "config", "hooks.json"), []string{`"watcher"`, `"SessionStart"`, `session-start --agent agy`}},
+		{filepath.Join(home, ".gemini", "GEMINI.md"), []string{GlobalRuleStartMarker, `User instructions (verbatim)`}},
+		{filepath.Join(home, ".gemini", "settings.json"), []string{`"PreCompress"`, `"SessionStart"`, `"SessionEnd"`, `--agent gemini`}},
+		{filepath.Join(home, ".codex", "hooks.json"), []string{`"PreCompact"`, `"SessionStart"`, `--agent codex`}},
+		{filepath.Join(home, ".copilot", "hooks", "watcher.json"), []string{`"sessionStart"`, `"sessionEnd"`, `--agent copilot`}},
+	} {
+		b, err := os.ReadFile(check.path)
+		if err != nil {
+			t.Fatalf("expected %s to exist: %v", check.path, err)
+		}
+		for _, sub := range check.substrs {
+			if !strings.Contains(string(b), sub) {
+				t.Errorf("%s missing %q:\n%s", check.path, sub, string(b))
+			}
+		}
+	}
+
+	// Verify UninstallGlobalRules cleans up owned files and Antigravity watcher hook
+	if _, err := UninstallGlobalRules(); err != nil {
+		t.Fatalf("UninstallGlobalRules failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".copilot", "hooks", "watcher.json")); !os.IsNotExist(err) {
+		t.Errorf("expected copilot watcher.json to be removed on uninstall")
+	}
+	if _, err := os.Stat(filepath.Join(home, ".gemini", "config", "hooks.json")); !os.IsNotExist(err) {
+		t.Errorf("expected empty Antigravity hooks.json to be removed on uninstall")
 	}
 }
 
@@ -155,5 +188,45 @@ func TestInstallGlobalRulesSkipsMalformedJSONWithoutOverwriting(t *testing.T) {
 	joined := strings.Join(paths, "\n")
 	if !strings.Contains(joined, "permissions skipped:") || !strings.Contains(joined, "statusLine skipped:") {
 		t.Errorf("expected skipped warnings in output, got:\n%s", joined)
+	}
+}
+
+// Uninstall must remove the hooks install added to shared settings files and keep the user's own hooks.
+func TestUninstallRemovesWatcherEventHooksOnly(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	claudeSettings := filepath.Join(home, ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(claudeSettings), 0755); err != nil {
+		t.Fatal(err)
+	}
+	userHook := `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"model":"opus"}`
+	if err := os.WriteFile(claudeSettings, []byte(userHook), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallGlobalRules(); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if _, err := UninstallGlobalRules(); err != nil {
+		t.Fatalf("uninstall: %v", err)
+	}
+
+	for _, f := range []string{
+		claudeSettings,
+		filepath.Join(home, ".gemini", "settings.json"),
+		filepath.Join(home, ".codex", "hooks.json"),
+	} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue // never created is fine
+		}
+		if isWatcherHookCommand(string(data)) || strings.Contains(string(data), " hook session-start") {
+			t.Errorf("%s still has a watcher hook after uninstall:\n%s", f, data)
+		}
+	}
+	data, _ := os.ReadFile(claudeSettings)
+	if !strings.Contains(string(data), "echo mine") || !strings.Contains(string(data), `"model": "opus"`) {
+		t.Errorf("uninstall removed the user's own settings:\n%s", data)
 	}
 }

@@ -1,6 +1,7 @@
 package topic
 
 import (
+	"os"
 	"time"
 )
 
@@ -25,6 +26,7 @@ type Frontmatter struct {
 	PrimaryAgent string    `yaml:"primary_agent,omitempty"`
 	ParentTopic  string    `yaml:"parent_topic,omitempty"`
 	GitBranch    string    `yaml:"git_branch,omitempty"`
+	Workspace    string    `yaml:"workspace,omitempty"`
 }
 
 // CheckpointEntry represents an entry in the Checkpoint History table.
@@ -57,6 +59,17 @@ func (t *Topic) DisplayTitle() string {
 		return t.Title
 	}
 	return t.ID
+}
+
+// ResolvedWorkspace returns the topic's pinned workspace directory if set and valid,
+// otherwise falling back to the provided directory.
+func (t *Topic) ResolvedWorkspace(fallback string) string {
+	if t != nil && t.Workspace != "" {
+		if info, err := os.Stat(t.Workspace); err == nil && info.IsDir() {
+			return t.Workspace
+		}
+	}
+	return fallback
 }
 
 // GroupID returns the canonical sidebar group ID for this topic.

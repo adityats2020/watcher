@@ -6,7 +6,7 @@
 This repository uses **Watcher** (`watcher`) to maintain an evergreen, hierarchical Knowledge Base of topics, subtopics, Architectural Decision Records (MADRs), and session checkpoints.
 
 ### 1. Context Orientation (Read Before Executing Tasks)
-1. Check if environment variable `$WATCHER_TOPIC_PATH` is set; otherwise read `.watcher/active/topic.md`.
+1. Check if environment variable `$WATCHER_TOPIC_PATH` is set; otherwise run `watcher current --path`. Never use the repo's `.watcher/active/topic.md` copy, which can be stale.
 2. Before making architectural changes or writing code, read the active `topic.md` to understand:
    - **Section 1 (Goal & Requirements)**: Current scope and acceptance criteria.
    - **Section 2 (Architectural Decisions / MADR)**: Existing technical constraints and decisions (`Context`, `Decision`, `Consequences`).
@@ -32,7 +32,7 @@ Users rarely memorize CLI flags—execute these commands automatically when the 
 
 ### 3. MADR & Hygiene Rules
 - **Record New Decisions**: When an architectural choice is made during a session, append a new `### ADR-XXX: <Title>` block under `## 2. Architectural Decisions (MADR)` in the active `topic.md`.
-- **Never Dirty Git Steering Files**: Never hardcode active topic content into `AGENTS.md` or `CLAUDE.md`. Always read and update `.watcher/active/topic.md` (or `$WATCHER_TOPIC_PATH`).
+- **Never Dirty Git Steering Files**: Never hardcode active topic content into `AGENTS.md` or `CLAUDE.md`. Always read and update the active topic file: `$WATCHER_TOPIC_PATH` if set, otherwise the path printed by `watcher current --path`.
 <!-- WATCHER_STATIC_HEADER_END -->
 
 ---

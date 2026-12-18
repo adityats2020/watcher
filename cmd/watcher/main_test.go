@@ -18,6 +18,33 @@ import (
 	"github.com/adityats2020/watcher/internal/topic"
 )
 
+func TestMain(m *testing.M) {
+	// Preserve Go toolchain caches before isolating HOME/USERPROFILE so subprocess `go build` stays fast.
+	if origHome, err := os.UserHomeDir(); err == nil && origHome != "" {
+		if os.Getenv("GOPATH") == "" {
+			_ = os.Setenv("GOPATH", filepath.Join(origHome, "go"))
+		}
+		if os.Getenv("GOMODCACHE") == "" {
+			_ = os.Setenv("GOMODCACHE", filepath.Join(os.Getenv("GOPATH"), "pkg", "mod"))
+		}
+		if os.Getenv("GOCACHE") == "" && runtime.GOOS != "windows" {
+			_ = os.Setenv("GOCACHE", filepath.Join(origHome, ".cache", "go-build"))
+		}
+	}
+	tmpHome, err := os.MkdirTemp("", "watcher-cmd-test-home-*")
+	if err == nil {
+		defer os.RemoveAll(tmpHome)
+		_ = os.Setenv("HOME", tmpHome)
+		_ = os.Setenv("USERPROFILE", tmpHome)
+	}
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "WATCHER_") {
+			_ = os.Unsetenv(k)
+		}
+	}
+	os.Exit(m.Run())
+}
+
 func TestEndToEndWorkflowAndZeroDiff(t *testing.T) {
 	tempDir, err := os.MkdirTemp("", "watcher-e2e-*")
 	if err != nil {

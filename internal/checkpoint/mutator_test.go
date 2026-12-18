@@ -113,3 +113,45 @@ func TestMutatorAppendCheckpointSanitizesPipesAndNewlines(t *testing.T) {
 		t.Errorf("expected sequential chk-03 after sanitized checkpoint, got %s", chkID2)
 	}
 }
+
+// A topic.md saved with CRLF endings, with a second table after the history table
+// (as agents sometimes add notes there): the next ID must continue the sequence and the
+// row must go into the history table, not the later one.
+func TestMutatorAppendCheckpointCRLFAndTrailingTable(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + string(os.PathSeparator) + "topic.md"
+	content := strings.Join([]string{
+		"---", "id: demo", "title: Demo", "---", "# Demo", "",
+		"## 5. Checkpoint History",
+		"| Checkpoint | Timestamp | Agent | Summary |",
+		"| :--- | :--- | :--- | :--- |",
+		"| `chk-01` | 2026-12-01 10:00 | system | Topic initialized |",
+		"| `chk-07` | 2026-12-02 10:00 | agy | Did things |",
+		"",
+		"### Pilot notes",
+		"| arm | score |",
+		"|---|---|",
+		"| compact | 0.875 |",
+		"",
+	}, "\r\n")
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	top, err := topic.ParseTopicFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chkID, err := checkpoint.NewMutator().AppendCheckpoint(top, "claude-code", "Next milestone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chkID != "chk-08" {
+		t.Fatalf("expected chk-08 after chk-07 in a CRLF file, got %s", chkID)
+	}
+	data, _ := os.ReadFile(path)
+	body := strings.ReplaceAll(string(data), "\r\n", "\n")
+	row := strings.Index(body, "`chk-08`")
+	if row < 0 || row > strings.Index(body, "### Pilot notes") {
+		t.Fatalf("checkpoint row must land in the history table, before the later table:\n%s", body)
+	}
+}

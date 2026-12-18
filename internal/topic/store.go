@@ -103,6 +103,9 @@ func ParseTopicFile(filePath string) (*Topic, error) {
 
 func parseCheckpoints(markdown string) []CheckpointEntry {
 	var entries []CheckpointEntry
+	// Agents on Windows may save topic.md with CRLF endings; (?m)$ does not match before '\r',
+	// which would hide every row and restart checkpoint IDs at chk-01.
+	markdown = strings.ReplaceAll(markdown, "\r\n", "\n")
 	tableMatches := checkpointRegex.FindAllStringSubmatch(markdown, -1)
 	for _, m := range tableMatches {
 		id := strings.TrimSpace(m[1])
@@ -246,6 +249,11 @@ func CreateTopic(rootDir, nameOrSlug, title string, tags []string, parentID stri
 
 	var topicDir string
 	if parentID != "" {
+		// If the parent topic was archived, restore it to active so the new subtopic isn't hidden in Archived.
+		if parent, perr := FindTopicByID(rootDir, parentID); perr == nil && parent != nil && parent.Status == StatusArchived {
+			parent.Status = StatusActive
+			_ = SaveTopic(parent)
+		}
 		topicDir = filepath.Join(rootDir, ".watcher", "topics", parentID, "subtopics", slug)
 	} else {
 		topicDir = filepath.Join(rootDir, ".watcher", "topics", slug)
@@ -264,6 +272,9 @@ func CreateTopic(rootDir, nameOrSlug, title string, tags []string, parentID stri
 
 ## 1. Goal & Requirements
 - Define primary objectives for this topic.
+
+### User instructions (verbatim)
+<!-- Quote the user's instructions, constraints and scope decisions in their own words. Keep entries unless the user replaces them (mark "replaces: ..."). -->
 
 ## 2. Architectural Decisions (MADR)
 <!-- Document key technical choices using MADR style: Status (accepted/superseded), Date, Context, Decision, Consequences -->

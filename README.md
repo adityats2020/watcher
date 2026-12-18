@@ -8,7 +8,7 @@ A keyboard-first **context & session management** cockpit for AI coding CLIs, wi
 - **Agents:** Claude Code · Antigravity (`agy` CLI & App) · Gemini CLI · OpenAI Codex · GitHub Copilot
 - **Multiplexers:** `wmux` · `cmux` · `Herdr` · `tmux`
 
-> **When to use it:** Built for **20+ turn features, incidents, and multi-thread workdays** (`-26%` to `-35%` input tokens with zero accuracy loss — see [Benchmark Report](docs/BENCHMARK_REPORT.md)). Skip Watcher for quick `<15`-turn one-offs.
+> **When to use it:** Built for **long features, incidents, and multi-thread workdays** that you come back to after a break. Skip Watcher for quick one-offs. See the [Benchmark Report](docs/BENCHMARK_REPORT.md) (work in progress).
 
 | Plain Terminal (PowerShell) | Automatic Topic Grouping (`wmux`) |
 | :---: | :---: |
@@ -26,12 +26,16 @@ irm https://raw.githubusercontent.com/adityats2020/watcher/main/scripts/install.
 watcher demo
 ```
 
-### 📊 Proven Savings ([Full Benchmark Report](docs/BENCHMARK_REPORT.md))
-| Workload | Native (`--continue` / Auto-Compact) | Watcher (`topic.md` + Fresh Reset) | Impact |
-| :--- | :---: | :---: | :--- |
-| **Chained 3-Issue Go Sprint** (`go test`) | `3/3` pass (`$0.34` `agy` / `$0.21` `claude`) | **`3/3` pass (`$0.22` / `$0.18`)** | **-37.0% (`agy`) / -15.0% (`claude`) · 1.2x–1.4x faster** |
-| **18-Task Multi-Round Compaction** | `44.4%`–`50.0%` · `$0.68`–`$1.33` | **`55.6%`** · **`$0.33`** | **Higher accuracy · -52% to -75% cost** |
-| **40-Turn Session Cost Model** | `$1.24` (warm) / `$1.42` (cold) | **`$0.72`** | **-41.9% (warm) / -49.3% (cold)** |
+### 📊 Measured So Far ([Benchmark Report](docs/BENCHMARK_REPORT.md), work in progress)
+Coming back after the prompt cache expired (real 62-minute break, [EvoCode-Bench](https://arxiv.org/abs/2605.24110), Claude Code + Sonnet 5.5, audited):
+
+| Context at the break | `--resume` (cost after break) | Watcher note + new session | New session, no note |
+| :---: | :---: | :---: | :---: |
+| ~122–123K (2 tasks) | `$1.01` / `$1.29` | **`-37%` / `-11%`**, case score same as resume | cheaper, but **failed every round** after the break |
+| 168K | `$3.23` | **`-13%`**, case score `0.998` vs `1.000` | not run |
+| 294K | `$2.10` | ⏳ pending (predicted `-55%`) | not run |
+
+> ⚠️ **Disclaimer:** one model, one tool, 1–2 tasks per size so far. Spec-driven tasks, a warm-cache control and more tasks per size are still pending (see the report's §5). Interactive Claude Code already compacts sessions of 200K+ tokens on its own after ~54 min idle, so large savings there are not expected.
 
 ---
 
@@ -246,7 +250,7 @@ Skip Watcher for quick one-off terminal questions, single-turn shell scripts, or
 
 ## 📄 Documentation & Architecture
 
-- [**Benchmark Report (`docs/BENCHMARK_REPORT.md`)**](docs/BENCHMARK_REPORT.md) — Reproducible cost & context-efficiency benchmarks (`agy` CLI, Antigravity App, `watcher + agy`, and Claude Code).
+- [**Benchmark Report (`docs/BENCHMARK_REPORT.md`)**](docs/BENCHMARK_REPORT.md) — Resume vs. note after the prompt cache expires: method, audited results, pending tests, and how to reproduce.
 - [**Native Token Optimization Audit (`docs/NATIVE_TOKEN_OPTIMIZATION.md`)**](docs/NATIVE_TOKEN_OPTIMIZATION.md) — How `agy` CLI, Antigravity App, and Claude Code handle caching, compaction, and TTLs.
 - [**Technical Specification (`SPEC.md`)**](SPEC.md) — Data schemas, zero-diff symlink/junction architecture, and session transcript sync engine.
 - [**UX & Visual Design System (`docs/UX_DESIGN_SPEC.md`)**](docs/UX_DESIGN_SPEC.md) — Color palettes, component layout, and TUI ergonomics.

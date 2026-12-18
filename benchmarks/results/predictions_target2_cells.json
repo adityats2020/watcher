@@ -1,0 +1,87 @@
+{
+ "written": "2026-12-14",
+ "model": "sonnet-5.5",
+ "tolerance": 0.15,
+ "backtest": [
+  {
+   "cell": "d5_w9 @123K, 62 min",
+   "ctx": 123332,
+   "calls": 15,
+   "growth": 581,
+   "out": 1103,
+   "measured_N_R": 0.628,
+   "predicted_N_R": 0.684,
+   "predicted_N0_R": 0.609,
+   "within_tol": true
+  },
+  {
+   "cell": "d5_w1 @122K, 62 min",
+   "ctx": 121644,
+   "calls": 13,
+   "growth": 4291,
+   "out": 2334,
+   "measured_N_R": 0.888,
+   "predicted_N_R": 0.792,
+   "predicted_N0_R": 0.739,
+   "within_tol": true
+  }
+ ],
+ "cells": [
+  {
+   "cell": "d12_w1 @168K, 62 min (BREAK_AT 120000)",
+   "ctx": 168237,
+   "calls": 38,
+   "growth": 1411,
+   "out": 2710,
+   "predicted_R_usd": 3.247,
+   "predicted_N_usd": 2.407,
+   "predicted_N_R": 0.741,
+   "predicted_N0_R": 0.715,
+   "N_over_R_idle_compacted": null
+  },
+  {
+   "cell": "d12_w1 @~274K, 62 min (BREAK_AT 250000)",
+   "ctx": 274107,
+   "calls": 15,
+   "growth": 1440,
+   "out": 2026,
+   "caveat": "Headless runs have no Claude idle compaction; an interactive Claude session >=200K would compact at ~54 min idle, so R overstates real Claude resume cost here. Holds as-is for agy/Codex/Gemini.",
+   "predicted_R_usd": 2.048,
+   "predicted_N_usd": 0.93,
+   "predicted_N_R": 0.454,
+   "predicted_N0_R": 0.412,
+   "N_over_R_idle_compacted": 1.139
+  },
+  {
+   "cell": "d5_w9 @123K, 30 min break (cache still warm: control)",
+   "N_over_R_warm": 1.409,
+   "expectation": "N/R > 1: resetting while the cache is warm costs more than resuming."
+  },
+  {
+   "cell": "spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10), 62 min",
+   "cost_curve_generic_15_calls": [
+    {
+     "ctx": 60000,
+     "predicted_N_R": 1.043
+    },
+    {
+     "ctx": 90000,
+     "predicted_N_R": 0.885
+    },
+    {
+     "ctx": 125000,
+     "predicted_N_R": 0.752
+    }
+   ],
+   "quality_hypothesis": "Requirements live in repo spec files, so N0 (no note) should NOT collapse: N0 rounds passed after the break >= R minus 1, unlike 0/9 and 0/6 on the exploratory tasks. If N0 still collapses, the note matters for spec-driven coding too.",
+   "quality_guard_N": "N rounds passed after the break >= R minus 1, and case score >= R minus 0.01."
+  }
+ ],
+ "quality_metrics": {
+  "declared": "2026-12-14, before the d12_w1 N run and all later cells",
+  "primary": "case score after the break (passed cases / total cases, mean over rounds from the earliest break)",
+  "secondary": "official EvoCode round reward (all cases pass), reported alongside, never dropped",
+  "also_reported": "new regression events after the break per arm (a failure category absent before the break), with duration in rounds",
+  "reason": "round reward is all-or-nothing: in d5_w9 one regression (3-11 of ~800 cases) turned into 5 failed rounds"
+ }
+}

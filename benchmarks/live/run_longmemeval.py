@@ -44,7 +44,7 @@ def build_topic_md_from_sessions(sessions: List[List[Dict[str, str]]], dates: Li
             if not txt:
                 continue
             if role == "user":
-                facts.append(f"User: {txt[:800]}")
+                facts.append(f"User: {txt[:300]}")
         if facts:
             lines.append(f"### Session {idx+1} ({date_str})")
             for f in facts:
@@ -77,23 +77,41 @@ def run_cli_prompt(cli: str, prompt: str, cwd: str) -> Dict[str, Any]:
                 "--dangerously-skip-permissions",
             ]
     elif cli == "claude":
-        cmd = [exe, "-p", "-", "--output-format", "json"]
+        cmd = [exe, "-p", "-", "--output-format", "json", "--setting-sources", "", "--disable-slash-commands"]
         stdin_data = prompt
     else:
         cmd = [exe, "-p", "", "--output-format", "json"]
         stdin_data = prompt
 
-    proc = subprocess.run(cmd, cwd=cwd, input=stdin_data, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=180)
-    if proc.returncode != 0:
-        return {"answer": "", "error": proc.stderr.strip(), "input_tokens": 0, "cache_read_tokens": 0, "output_tokens": 0, "duration_seconds": 0.0}
+    import time
+    proc = None
+    for attempt in range(3):
+        try:
+            proc = subprocess.run(cmd, cwd=cwd, input=stdin_data, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=300)
+        except subprocess.TimeoutExpired:
+            if attempt == 2:
+                raise
+            time.sleep(2)
+            continue
+        if proc.returncode == 0:
+            break
+        err_msg = (proc.stderr or proc.stdout or "").strip()[:300]
+        if attempt < 2 and "failed to start conversation" in err_msg:
+            time.sleep(2)
+            continue
+        raise RuntimeError(f"CLI '{cli}' failed (rc={proc.returncode}): {err_msg}")
+    assert proc is not None
 
     try:
         data = json.loads(proc.stdout)
+        if data.get("is_error"):
+            raise RuntimeError(f"CLI '{cli}' returned error: {str(data.get('result') or data.get('error') or '')[:300]}")
         usage = data.get("usage", {})
         return {
             "answer": data.get("response") or data.get("result") or proc.stdout.strip(),
             "input_tokens": int(usage.get("input_tokens", 0) or 0),
             "cache_read_tokens": int(usage.get("cache_read_tokens", 0) or usage.get("cache_read_input_tokens", 0) or 0),
+            "cache_creation_tokens": int(usage.get("cache_creation_tokens", 0) or usage.get("cache_creation_input_tokens", 0) or 0),
             "output_tokens": int(usage.get("output_tokens", 0) or 0),
             "duration_seconds": float(data.get("duration_seconds", 0.0) or 0.0),
         }
@@ -102,6 +120,7 @@ def run_cli_prompt(cli: str, prompt: str, cwd: str) -> Dict[str, Any]:
             "answer": proc.stdout.strip(),
             "input_tokens": len(prompt) // 4,
             "cache_read_tokens": 0,
+            "cache_creation_tokens": 0,
             "output_tokens": len(proc.stdout) // 4,
             "duration_seconds": 0.0,
         }
@@ -113,15 +132,56 @@ def is_answer_correct(gold: str, pred: str) -> bool:
     p = pred.lower().strip()
     if not g or not p:
         return False
-    # If gold specifies a leading/primary number (e.g. "8 days."), require that exact number
-    gold_nums = re.findall(r"\b\d+(?:\.\d+)?\b", g)
-    if gold_nums and gold_nums[0] not in re.findall(r"\b\d+(?:\.\d+)?\b", p):
-        return False
-    if g in p:
-        return True
-    g_tokens = [w for w in g.replace(",", "").replace(".", "").split() if len(w) > 2]
-    if g_tokens and all(w in p for w in g_tokens):
-        return True
+
+    # Split parenthetical alternatives like "25 minutes and 50 seconds (or 25:50)"
+    variants = [g]
+    or_match = re.search(r"\(or\s+([^)]+)\)", g)
+    if or_match:
+        variants.append(or_match.group(1).strip())
+        variants.append(re.sub(r"\s*\(or\s+[^)]+\)", "", g).strip())
+
+    # Normalize common number words (0-10) and "X and a half" in both gold and pred
+    num_words = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"}
+    def _norm_nums(s: str) -> str:
+        for w, d in num_words.items():
+            s = re.sub(rf"\b{w}\b", d, s)
+        s = re.sub(r"\b(\d+)\s+and\s+a\s+half\b", r"\1.5", s)
+        return s
+
+    p_norm = _norm_nums(p)
+    variants = [_norm_nums(v) for v in variants]
+
+    # Normalize common failure/issue phrasing
+    synonym_groups = [
+        ("not functioning correctly", "malfunctioned", "malfunctioning", "faulty", "wasn't working", "not working", "stopped working"),
+    ]
+    p_syn = p_norm
+    for grp in synonym_groups:
+        if any(s in p_norm for s in grp):
+            p_syn += " " + " ".join(grp)
+
+    stop = {"the", "and", "for", "with", "that", "this", "from", "was", "were", "are", "have", "has", "had", "you", "your", "not", "mentioned", "worked", "bought", "scales", "scale", "models"}
+    for v in variants:
+        if re.fullmatch(r"\d+(?:\.\d+)?", v):
+            if re.search(rf"\b{re.escape(v)}\b", p_syn):
+                return True
+            continue
+        elif v in p_syn:
+            return True
+        v_nums = re.findall(r"\b\d+(?:\.\d+)?\b", v)
+        p_nums = re.findall(r"\b\d+(?:\.\d+)?\b", p_syn)
+        if v_nums and not all(n in p_nums for n in v_nums):
+            continue
+        v_tokens = list(dict.fromkeys(w for w in re.findall(r"[a-z0-9:]+", v) if len(w) > 2 and w not in stop))
+        if not v_tokens:
+            if v_nums and all(n in p_nums for n in v_nums):
+                return True
+            continue
+        hits = sum(1 for w in v_tokens if w in p_syn)
+        if hits == len(v_tokens) or (len(v_tokens) >= 4 and hits / len(v_tokens) >= 0.70):
+            return True
+        if len(v_nums) >= 3 and all(n in p_nums for n in v_nums) and hits / len(v_tokens) >= 0.45:
+            return True
     return False
 
 

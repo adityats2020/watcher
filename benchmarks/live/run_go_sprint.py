@@ -61,21 +61,19 @@ def run_cli(cli: str, work_dir: Path, prompt: str, cont: bool, use_watcher: bool
     if cli == "claude":
         cmd = [exe, "-p", "-", "--output-format", "json", "--dangerously-skip-permissions"]
         stdin_data = prompt
+        if not use_watcher:
+            cmd.extend(["--setting-sources", "", "--disable-slash-commands"])
         if cont:
             cmd.append("--continue")
     else:
         cmd = [exe, f"-p={prompt}", "--output-format", "json", "--dangerously-skip-permissions"]
         if cont:
             cmd.append("--continue")
-        if not use_watcher:
-            cmd.append("--disable-slash-commands")
 
     proc = subprocess.run(cmd, cwd=str(work_dir), input=stdin_data, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=240)
     if proc.returncode != 0:
         err_msg = (proc.stderr or proc.stdout or "").strip()[:240]
-        if err_msg:
-            print(f"  [cli error rc={proc.returncode}] {err_msg}")
-        return {"status": "ERROR", "num_turns": 0, "input_tokens": 0, "cache_read_tokens": 0, "output_tokens": 0, "duration_seconds": 0.0}
+        raise RuntimeError(f"CLI '{cli}' failed (rc={proc.returncode}): {err_msg}")
     try:
         data = json.loads(proc.stdout)
         u = data.get("usage", {})
@@ -84,11 +82,12 @@ def run_cli(cli: str, work_dir: Path, prompt: str, cont: bool, use_watcher: bool
             "num_turns": int(data.get("num_turns", 0) or 0),
             "input_tokens": int(u.get("input_tokens", 0) or 0),
             "cache_read_tokens": int(u.get("cache_read_tokens", 0) or u.get("cache_read_input_tokens", 0) or 0),
+            "cache_creation_tokens": int(u.get("cache_creation_tokens", 0) or u.get("cache_creation_input_tokens", 0) or 0),
             "output_tokens": int(u.get("output_tokens", 0) or 0),
             "duration_seconds": float(data.get("duration_seconds", 0.0) or (data.get("duration_ms", 0.0) or 0.0) / 1000.0),
         }
     except json.JSONDecodeError:
-        return {"status": "PARSE_ERROR", "num_turns": 0, "input_tokens": 0, "cache_read_tokens": 0, "output_tokens": 0, "duration_seconds": 0.0}
+        return {"status": "PARSE_ERROR", "num_turns": 0, "input_tokens": 0, "cache_read_tokens": 0, "cache_creation_tokens": 0, "output_tokens": 0, "duration_seconds": 0.0}
 
 
 def grade_go_tests(work_dir: Path, pkg: str, verify_file: str = "", verify_symbol: str = "") -> bool:
@@ -136,6 +135,11 @@ def main():
                 subprocess.run([watcher_bin, "init"], cwd=str(work_dir), capture_output=True)
                 subprocess.run([watcher_bin, "topic", "new", "Go Sprint"], cwd=str(work_dir), capture_output=True)
                 subprocess.run([watcher_bin, "switch", "--global", "go-sprint"], cwd=str(work_dir), capture_output=True)
+            else:
+                for p in ("AGENTS.md", "CLAUDE.md", "GEMINI.md"):
+                    (work_dir / p).unlink(missing_ok=True)
+                for d in (".watcher", ".gemini"):
+                    shutil.rmtree(work_dir / d, ignore_errors=True)
 
             for idx, issue in enumerate(ISSUES):
                 if use_watcher:
@@ -164,6 +168,8 @@ def main():
 
     for cond in ("native", "watcher"):
         sub = [r for r in results if r["condition"] == cond]
+        if not sub:
+            continue
         pass_rate = sum(1 for r in sub if r["passed"]) / len(sub) * 100.0
         tot_in = sum(r["input_tokens"] for r in sub)
         tot_cached = sum(r["cache_read_tokens"] for r in sub)

@@ -9,6 +9,7 @@ measuring the exact token/cost overhead of checkpointing on short 1-shot tasks.
 
 import argparse
 import json
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -16,9 +17,14 @@ from pathlib import Path
 from run_go_sprint import ISSUES, run_cli, grade_go_tests
 
 
-def est_cost_usd(cli: str, inp: int, cached: int, out: int) -> float:
+def est_cost_usd(cli: str, inp: int, cached: int, cache_write: int, out: int) -> float:
     if cli == "claude":
-        return (inp / 1_000_000.0) * 3.00 + (cached / 1_000_000.0) * 0.30 + (out / 1_000_000.0) * 15.00
+        return (
+            (inp / 1_000_000.0) * 3.00
+            + (cache_write / 1_000_000.0) * 3.75
+            + (cached / 1_000_000.0) * 0.30
+            + (out / 1_000_000.0) * 15.00
+        )
     return (inp / 1_000_000.0) * 1.25 + (cached / 1_000_000.0) * 0.3125 + (out / 1_000_000.0) * 10.00
 
 
@@ -51,11 +57,15 @@ def main():
                         "After finishing, run `watcher checkpoint -m Done`.\n\n" + issue["prompt"]
                     )
                 else:
+                    for p in ("AGENTS.md", "CLAUDE.md", "GEMINI.md"):
+                        (w / p).unlink(missing_ok=True)
+                    for d in (".watcher", ".gemini"):
+                        shutil.rmtree(w / d, ignore_errors=True)
                     prompt = issue["prompt"]
 
                 info = run_cli(args.cli, w, prompt, cont=False, use_watcher=use_watcher)
                 passed = grade_go_tests(w, issue["test_pkg"], issue.get("verify_file", ""), issue.get("verify_symbol", ""))
-                cost = est_cost_usd(args.cli, info["input_tokens"], info["cache_read_tokens"], info["output_tokens"])
+                cost = est_cost_usd(args.cli, info["input_tokens"], info["cache_read_tokens"], info.get("cache_creation_tokens", 0), info["output_tokens"])
                 row = {"cli": args.cli, "issue_id": issue["id"], "condition": cond, "passed": passed, "est_cost_usd": round(cost, 5), **info}
                 results.append(row)
                 print(f"[{cond:7s}] {issue['id']:25s} | passed={passed} | in={info['input_tokens']} | cached={info['cache_read_tokens']} | out={info['output_tokens']} | ${cost:.4f}", flush=True)

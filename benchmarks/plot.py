@@ -61,8 +61,7 @@ def main():
     bloat_path = root / "benchmarks" / "results" / "tier1_bloat_scaling.jsonl"
     if bloat_path.exists():
         bloat = load_jsonl(bloat_path)
-        # Include 5-turn short burst with ~20% overhead (-20%) to show honest crossover
-        pts = [{"turns": 5, "net_pct": -20.0}] + [
+        pts = [
             {"turns": r["turns"], "net_pct": r["savings_vs_cold_pct"]} for r in bloat
         ]
         render_benefit_svg(pts, charts_dir / "net_benefit_curve.svg")
@@ -87,7 +86,7 @@ def render_benefit_svg(points: list, out_path: Path):
     lines = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
         '<rect width="100%" height="100%" fill="#0f172a" rx="8"/>',
-        '<text x="24" y="30" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="bold">Watcher Net Cost Benefit (%) vs. Session Length (Overhead Drop-Off)</text>',
+        '<text x="24" y="30" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="bold">Cache-Aware Reset Net Cost Benefit (%) vs. Session Length (Overhead Drop-Off)</text>',
         f'<line x1="{pad_l}" y1="{pad_t}" x2="{pad_l}" y2="{pad_t+plot_h}" stroke="#334155" stroke-width="1"/>',
         f'<line x1="{pad_l}" y1="{zero_y:.1f}" x2="{pad_l+plot_w}" y2="{zero_y:.1f}" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4"/>',
         f'<text x="{pad_l+plot_w-5}" y="{zero_y-6:.1f}" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="11" text-anchor="end">Break-even (0%)</text>',

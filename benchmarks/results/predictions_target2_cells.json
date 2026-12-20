@@ -53,6 +53,20 @@
    "N_over_R_idle_compacted": 1.139
   },
   {
+   "cell": "d5_w1 @~184K, 62 min (BREAK_AT 180000)",
+   "ctx": 184000,
+   "calls": 5,
+   "growth": 4291,
+   "out": 2334,
+   "caveat": "Model was optimistic on d5_w1 at 122K (predicted 0.792, measured 0.888).",
+   "predicted_R_usd": 1.074,
+   "predicted_N_usd": 0.588,
+   "predicted_N_R": 0.547,
+   "predicted_N0_R": 0.479,
+   "N_over_R_idle_compacted": null,
+   "declared": "2026-12-20, committed before the run started"
+  },
+  {
    "cell": "d5_w9 @123K, 30 min break (cache still warm: control)",
    "N_over_R_warm": 1.409,
    "expectation": "N/R > 1: resetting while the cache is warm costs more than resuming."

@@ -26,6 +26,10 @@ CELLS = [
     {"cell": "d12_w1 @~274K, 62 min (BREAK_AT 250000)", "ctx": 274_107, "calls": 15, "growth": 1440, "out": 2026,
      "caveat": "Headless runs have no Claude idle compaction; an interactive Claude session >=200K would compact "
                "at ~54 min idle, so R overstates real Claude resume cost here. Holds as-is for agy/Codex/Gemini."},
+    # Declared 2026-12-20 before the run: second task, large context, short follow-up (2 rounds, ~5 calls).
+    # Inputs from the d5_w1 R run (rounds 12-13 after a boundary at ~184K); same caveat as above.
+    {"cell": "d5_w1 @~184K, 62 min (BREAK_AT 180000)", "ctx": 184_000, "calls": 5, "growth": 4291, "out": 2334,
+     "caveat": "Model was optimistic on d5_w1 at 122K (predicted 0.792, measured 0.888)."},
 ]
 
 

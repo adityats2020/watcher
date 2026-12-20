@@ -1,7 +1,7 @@
 # Coming Back After the Prompt Cache Expires: Resume the Session, or Start Fresh From a Note?
 
 > **Status: work in progress (last updated 2026-12-18).** The results in §3 come from real runs, were
-> independently audited, and are final for the four cells listed. Several planned tests are **not done yet**
+> independently audited, and are final for the five cells listed. Several planned tests are **not done yet**
 > (§5). Until they are, treat the conclusions in §4 as provisional. Older exploratory results are kept in §7
 > for transparency. They are **not** part of the claim.
 
@@ -85,6 +85,8 @@ Cost and quality from the break to the end of the task. Lower N/R means the note
 | | N | 54 | **$2.807** | **0.87** | 3/4 | 0.998 |
 | **d12_w1** · 294K | R | 16 | $2.098 | | 1/1 | 1.000 |
 | | N | 20 | **$0.950** | **0.45** | 1/1 | 1.000 |
+| **d5_w1** · 193K | R | 6 | $1.012 | | 1/2 | 0.977 |
+| | N | 24 | **$0.557** | **0.55** | 1/2 | 0.977 |
 
 *Machine-readable rows: `benchmarks/results/tier2_target2_claude.jsonl`, written by `audit_target2.py --json`.*
 
@@ -95,6 +97,10 @@ What the table shows:
   0.454 and the run measured 0.453. In that cell the note arm reached the break at 271K, against 294K for R.
   Had R broken at 271K, its re-write would have been about $0.11 smaller, giving N/R of about 0.48. The
   checkpoint itself ($0.14, made before the pause) is included in N's cost.
+- **A second task confirms the pattern.** d5_w1 with a break at 193K and only 2 rounds left: the note was
+  **45% cheaper** ($0.56 vs $1.01). The prediction was committed to git before the run (0.547), and the run
+  measured 0.550. Both arms broke at the same round with almost the same context (193K vs 194K). Both failed
+  the same single new test case in the last round, so quality was identical.
 - **Starting fresh without a note is a false economy.** N0 is cheapest on paper, but it failed every round
   after the break in both tasks where it ran. In d5_w1 it broke the data-ingest code, and the case score fell
   from 0.99 to 0.05.
@@ -119,7 +125,7 @@ What the table shows:
 - **When it is large.** Our cost model (`benchmarks/analysis/predict_costs.py`, accurate to about ±0.15 so
   far) predicts savings of **50% or more only when the context at the break is 250K tokens or more AND the
   work after the break is short**. That means a quick fix or question after lunch on a big session. The 294K
-  cell confirmed it: 55% cheaper, with the same quality (one task so far).
+  and 193K cells confirmed it on two different tasks: 55% and 45% cheaper, with the same quality.
 - **Where it does not apply:**
   - **Interactive Claude Code, sessions of 200K or more:** Claude Code already compacts these on its own after
     about 54 minutes idle. Against that, the model predicts the note costs about 14% *more*.
@@ -136,7 +142,7 @@ What the table shows:
 
 | Test | Why | Status |
 | :--- | :--- | :--- |
-| More tasks at 250K+ | The 55% result is from one task | not started |
+| More tasks at 190K+ | Two tasks so far (d12_w1 at 294K, d5_w1 at 193K) | not started |
 | Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | not started |
 | 30-minute warm-cache control (~123K) | Shows the reset *loses* while the cache is warm (predicted N/R 1.41) | not started |
 | At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | not started |

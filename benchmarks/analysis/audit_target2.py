@@ -94,7 +94,7 @@ def load(job: str, p: dict) -> dict:
             "rounds": rounds, "brk": brk}
 
 
-def check_break(run: dict, arm: str) -> list[str]:
+def check_break(run: dict, arm: str, warm: bool = False) -> list[str]:
     b, calls = run["brk"], sorted(run["calls"].values(), key=lambda c: c["t"])
     if not b or not b["end"]:
         return ["FAIL no completed break (break_end missing)"]
@@ -119,9 +119,15 @@ def check_break(run: dict, arm: str) -> list[str]:
         same = first["session"] == pre[-1]["session"]
         w = u.get("cache_creation_input_tokens", 0)
         out.append(("PASS" if same else "FAIL") + " R resumes the same session after the break")
-        out.append(("PASS" if w >= 0.8 * b["context"] else "FAIL")
-                   + f" cache expired: first call re-writes {w:,} of {b['context']:,} context tokens "
-                   f"(read {u.get('cache_read_input_tokens', 0):,})")
+        rd = u.get("cache_read_input_tokens", 0)
+        if warm:  # control: break shorter than the cache TTL, so R should read the context from cache
+            out.append(("PASS" if rd >= 0.8 * b["context"] else "FAIL")
+                       + f" cache warm: first call reads {rd:,} of {b['context']:,} context tokens "
+                       f"(writes {w:,})")
+        else:
+            out.append(("PASS" if w >= 0.8 * b["context"] else "FAIL")
+                       + f" cache expired: first call re-writes {w:,} of {b['context']:,} context tokens "
+                       f"(read {rd:,})")
     else:
         seen = {c["session"] for c in pre}
         out.append(("PASS" if first["session"] not in seen else "FAIL") + f" {arm} continues in a new session")
@@ -147,6 +153,8 @@ def main():
     ap.add_argument("jobs", nargs="+")
     ap.add_argument("--prices", default="sonnet", choices=PRICES)
     ap.add_argument("--cell", help="label for --json, e.g. d12_w1@168K")
+    ap.add_argument("--warm", action="store_true",
+                    help="warm-cache control (break shorter than the cache TTL): R must read, not re-write, its context")
     ap.add_argument("--json", help="append one JSON line with the per-arm window results to this file")
     a = ap.parse_args()
     arms = ["R", "N", "N0"][: len(a.jobs)]
@@ -160,7 +168,7 @@ def main():
         b = run["brk"]
         if b:
             lines.append(f"INFO break before round {b['round']} at {b['context']:,} context tokens")
-        lines += check_break(run, arm)
+        lines += check_break(run, arm, a.warm)
         for line in lines:
             ok &= not line.startswith("FAIL")
             print("  " + line)
@@ -177,7 +185,7 @@ def main():
               f"(Claude-reported: {rows[arm]['cost_reported'] / rows['R']['cost_reported']:.3f})")
     print("\nALL CHECKS PASS" if ok else "\nSOME CHECKS FAILED")
     if a.json:
-        rec = {"cell": a.cell, "prices": a.prices, "checks_pass": ok, "from_round": k,
+        rec = {"cell": a.cell, "prices": a.prices, "warm_control": a.warm, "checks_pass": ok, "from_round": k,
                "arms": {arm: {"job": runs[arm]["name"],
                               "break_context": runs[arm]["brk"]["context"] if runs[arm]["brk"] else None,
                               **{key: (round(v, 4) if isinstance(v, float) else v) for key, v in rows[arm].items()}}

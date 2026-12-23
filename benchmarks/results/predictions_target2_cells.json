@@ -69,7 +69,11 @@
   {
    "cell": "d5_w9 @123K, 30 min break (cache still warm: control)",
    "N_over_R_warm": 1.409,
-   "expectation": "N/R > 1: resetting while the cache is warm costs more than resuming."
+   "expectation": "N/R > 1: resetting while the cache is warm costs more than resuming.",
+   "inputs": "d5_w9 backtest row: ctx 123332, 15 calls after the break, growth 581, out 1103 (warm_resume in predict_target2_cells.py)",
+   "run": "BREAK_AT=120000 BREAK_SECONDS=1800, arms resume_break (R) + newsession_note (N), Sonnet 5.5, binary sha256 ff64b696",
+   "pass_rule": "audit_target2.py --warm ALL PASS (R's first post-break call reads >=80% of context from cache); N/R > 1 (direction) and within +/-0.15 of 1.409",
+   "declared": "2026-12-22, committed before the run started"
   },
   {
    "cell": "spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10), 62 min",

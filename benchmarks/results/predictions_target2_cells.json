@@ -93,6 +93,21 @@
    ],
    "quality_hypothesis": "Requirements live in repo spec files, so N0 (no note) should NOT collapse: N0 rounds passed after the break >= R minus 1, unlike 0/9 and 0/6 on the exploratory tasks. If N0 still collapses, the note matters for spec-driven coding too.",
    "quality_guard_N": "N rounds passed after the break >= R minus 1, and case score >= R minus 0.01."
+  },
+  {
+   "cell": "d10_w12 (spec-driven: requirements in /app/docs/spec_v1..v7.md) @~80K, 62 min (BREAK_AT 80000)",
+   "ctx": 80000,
+   "calls": 15,
+   "growth": 2000,
+   "out": 2000,
+   "inputs": "generic (no R run of this task yet): resume_after_break('sonnet-5.5', 80000, 15, 2000, 2000, 400000), same generic inputs as the 60/90/125K curve; 25 calls gives 0.929",
+   "predicted_R_usd": 1.014,
+   "predicted_N_usd": 0.945,
+   "predicted_N_R": 0.932,
+   "predicted_N0_R": 0.866,
+   "run": "BREAK_AT=80000 (BREAK_SECONDS default 3720), arms resume_break (R) + newsession_note (N) + newsession_nonote (N0) in parallel, Sonnet 5.5, binary sha256 ff64b696, task theme_d10_w12_ml_ai_mlops_explanation_reporting (7 rounds)",
+   "pass_rule": "audit_target2.py ALL PASS (cache expired); cost: N/R within +/-0.15 of 0.932; quality hypotheses: (1) N0 does NOT collapse when requirements live in repo spec files (N0 rounds passed >= R-1); (2) N guard: rounds passed >= R-1 and case score >= R-0.01. Cell does not qualify if no arm reaches 80K at a round boundary before the last round (reported as such, threshold not changed).",
+   "declared": "2026-12-23, committed before the run started"
   }
  ],
  "quality_metrics": {

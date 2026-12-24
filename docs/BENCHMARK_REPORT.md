@@ -30,7 +30,7 @@ returns after a long break: lunch, a meeting, the next morning. In that case the
 ![Test parameters from published data](charts/test_parameters.png)
 
 *Panel A: context sizes from TraceLab, with the sizes we test. Panel B: cache hit rate by idle gap (Copilot),
-with our 62-minute break and a planned 30-minute control. Panel C: our cost model with the measured points.
+with our 62-minute break and the 30-minute control. Panel C: our cost model with the measured points.
 Script: `benchmarks/analysis/plot_test_parameters.py`.*
 
 ## 2. How we tested
@@ -87,6 +87,8 @@ Cost and quality from the break to the end of the task. Lower N/R means the note
 | | N | 20 | **$0.950** | **0.45** | 1/1 | 1.000 |
 | **d5_w1** · 193K | R | 6 | $1.012 | | 1/2 | 0.977 |
 | | N | 24 | **$0.557** | **0.55** | 1/2 | 0.977 |
+| *Control:* **d5_w9** · 123K, **30-min** break (cache still warm) | R | 16 | **$0.497** | | 6/8 | 0.998 |
+| | N | 38 | $0.554 | 1.12 | 6/8 | 0.998 |
 
 *Machine-readable rows: `benchmarks/results/tier2_target2_claude.jsonl`, written by `audit_target2.py --json`.*
 
@@ -113,6 +115,13 @@ What the table shows:
   - **d12_w1 (3/4 vs 4/4):** one failed test case (`F18-c`). Both 294K runs made **the same mistake in the
     same round, before any break**. So this is a common misreading of the spec, not something
     the note caused.
+- **Warm-cache control: inside the cache lifetime, resetting loses.** With a 30-minute break (Claude Code's
+  subscription cache lives 1 hour), R's first call after the break read 122,860 of its 122,862 context tokens
+  from cache. So resuming paid no re-write, and the note + new session cost **12% more** (N/R 1.115), with
+  identical quality (6/8 rounds, case 0.998 in both). The direction matches the prediction committed before
+  the run (N/R > 1). The size does not: we predicted 1.41, and 1.12 is outside the ±0.15 band, so the model
+  overstates what a warm reset costs. N broke two rounds earlier than R (before round 8 vs round 10, at
+  121K vs 123K). The comparison window starts at round 8, so R's rounds 8–9 are ordinary warm-session work.
 - **Prediction check:** the 168K cell was predicted at N/R 0.74 and measured 0.87. That is inside the ±0.15
   band, but the saving was smaller than modelled: the new session needed 54 calls to re-orient where the
   model assumed fewer. In that cell N also reached the break with more context (180K vs 168K for R).
@@ -144,7 +153,7 @@ What the table shows:
 | :--- | :--- | :--- |
 | More tasks at 190K+ | Two tasks so far (d12_w1 at 294K, d5_w1 at 193K) | not started |
 | Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | not started |
-| 30-minute warm-cache control (~123K) | Shows the reset *loses* while the cache is warm (predicted N/R 1.41) | not started |
+| 30-minute warm-cache control (~123K) | Shows the reset *loses* while the cache is warm (predicted N/R 1.41) | **done**: N/R 1.12 (direction confirmed; size outside the ±0.15 band) |
 | At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | not started |
 | Trimmed raw logs + one-command reproduction | So others can re-check every number without re-running | not started |
 

@@ -152,7 +152,7 @@ What the table shows:
 | Test | Why | Status |
 | :--- | :--- | :--- |
 | More tasks at 190K+ | Two tasks so far (d12_w1 at 294K, d5_w1 at 193K) | not started |
-| Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | not started |
+| Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | d10_w12 **did not qualify** (2026-12-24): context peaked at 67–74K, below the pre-registered 80K break point, so no break happened; all 3 arms passed 7/7 rounds. Threshold not changed. d3_w9, d11_w9, d10_w10 not started |
 | 30-minute warm-cache control (~123K) | Shows the reset *loses* while the cache is warm (predicted N/R 1.41) | **done**: N/R 1.12 (direction confirmed; size outside the ±0.15 band) |
 | At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | not started |
 | Trimmed raw logs + one-command reproduction | So others can re-check every number without re-running | not started |

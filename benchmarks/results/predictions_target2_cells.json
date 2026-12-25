@@ -109,6 +109,69 @@
    "pass_rule": "audit_target2.py ALL PASS (cache expired); cost: N/R within +/-0.15 of 0.932; quality hypotheses: (1) N0 does NOT collapse when requirements live in repo spec files (N0 rounds passed >= R-1); (2) N guard: rounds passed >= R-1 and case score >= R-0.01. Cell does not qualify if no arm reaches 80K at a round boundary before the last round (reported as such, threshold not changed).",
    "declared": "2026-12-23, committed before the run started",
    "outcome": "2026-12-24 (added after the run): DID NOT QUALIFY. No arm reached 80K at a round boundary: peak context R 74K, N 68K, N0 67K after round 7 (last round), so no break happened and N/R cannot be computed. All 3 arms passed 7/7 rounds, case score 1.0, no break (cost R $0.684, N $0.624, N0 $0.557, identical protocol until a break). Jobs resume_break/newsession_note/newsession_nonote-claude-sonnet-5-5-d10_w12_ml_a-20261224-1359{14,17,20}. Threshold not changed, per the rule."
+  },
+  {
+   "cell": "spec-task qualifier runs (R arm, BREAK_AT 999999999 = no break): d3_w9, d11_w9, d10_w10",
+   "purpose": "measure context at each round boundary before choosing a break point (lesson from d10_w12); not Target 2 cells",
+   "run": "2026-12-24 16:59-17:19 PST, Sonnet 5.5, binary sha256 ff64b696, jobs resume_break-claude-sonnet-5-5-{d3_w9_testin-20261224-165946, d11_w9_scien-20261224-165949, d10_w10_ml_a-20261224-165952}",
+   "context_at_round_end_K": {
+    "d3_w9": [
+     50,
+     74,
+     80,
+     86,
+     90,
+     92,
+     93
+    ],
+    "d11_w9": [
+     55,
+     58,
+     62,
+     66,
+     70,
+     73,
+     77,
+     80
+    ],
+    "d10_w10": [
+     63,
+     67,
+     69,
+     77,
+     83,
+     95,
+     102,
+     108,
+     112
+    ]
+   },
+   "scores": {
+    "d3_w9": "0/7 rounds, case 0.759",
+    "d11_w9": "8/8, case 1.0",
+    "d10_w10": "9/9, case 1.0"
+   },
+   "cost_claude_reported_usd": {
+    "d3_w9": 0.982,
+    "d11_w9": 0.651,
+    "d10_w10": 1.234
+   },
+   "outcome": "d11_w9 DOES NOT QUALIFY at >=80K (77K max before last round). d3_w9 reaches ~90K but Sonnet fails every round from round 1, so post-break quality cannot separate arms: not used. d10_w10 qualifies: cell below."
+  },
+  {
+   "cell": "d10_w10 (spec-driven) @~95K, 62 min (BREAK_AT 90000)",
+   "ctx": 95000,
+   "calls": 12,
+   "growth": 1470,
+   "out": 920,
+   "inputs": "measured from the d10_w10 qualifier R run: boundary after round 6 at 95K; rounds 7-9 = 12 calls, output 920/call, growth 1470/call (96.6K -> 112.8K), cost $0.306 without a break. resume_after_break('sonnet-5.5', 95000, 12, 1470, 920, 400000). Sensitivity: 20 calls 0.820, break at 90K 0.847, at 102K/8 calls 0.775",
+   "predicted_R_usd": 0.731,
+   "predicted_N_usd": 0.597,
+   "predicted_N_R": 0.817,
+   "predicted_N0_R": 0.725,
+   "run": "BREAK_AT=90000 (BREAK_SECONDS default 3720), arms resume_break (R) + newsession_note (N) + newsession_nonote (N0) in parallel, Sonnet 5.5, binary sha256 ff64b696, task theme_d10_w10_ml_ai_mlops_forensics_analysis (9 rounds)",
+   "pass_rule": "audit_target2.py ALL PASS (cache expired); cost: N/R within +/-0.15 of 0.817; quality hypotheses (same as d10_w12): (1) N0 does NOT collapse when requirements live in repo spec files (N0 rounds passed >= R-1); (2) N guard: rounds passed >= R-1 and case score >= R-0.01. Cell does not qualify if no arm reaches 90K at a round boundary before the last round (run-to-run context varies; reported as such, threshold not changed). Arms breaking at different rounds are compared from the earliest break round, as before.",
+   "declared": "2026-12-24, committed before the run started"
   }
  ],
  "quality_metrics": {

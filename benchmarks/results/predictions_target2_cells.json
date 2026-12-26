@@ -250,7 +250,8 @@
    "predicted_N0_R": 0.702,
    "run": "BREAK_AT=94000 (BREAK_SECONDS default 3720), arms resume_break (R) + newsession_note (N) + newsession_nonote (N0), Sonnet 5.5, binary sha256 ff64b696, task theme_d9_w11_security_automation_scripting (15 rounds)",
    "pass_rule": "audit_target2.py ALL PASS (cache expired); cost: N/R within +/-0.15 of 0.813; quality: N guard rounds passed >= R-1 and case score >= R-0.01; N0 reported (exploratory task: earlier exploratory tasks saw N0 collapse; hypothesis N0 rounds passed < R-1 is reported either way). Cell does not qualify if no arm reaches BREAK_AT at a round boundary before the last round (reported as such, threshold not changed). Arms breaking at different rounds are compared from the earliest break round.",
-   "declared": "2026-12-26, committed before the run started"
+   "declared": "2026-12-26, committed before the run started",
+   "outcome": "2026-12-26 (added after the run): jobs *-d9_w11_secur-20261226-1137{41,45,49}, launched 11:37 PST. Audit ALL PASS (Windows standby 12:10-12:59 fell inside the breaks; no other call gap >4 min). Breaks: N before round 11 at 94,188 (two rounds earlier than predicted), R before round 13 at 97,021, N0 before round 13 at 95,985. R's first post-break call re-wrote 85,579. From round 11 (earliest break): R 10 calls $0.629 (105K writes), N 17 calls $0.363 (incl. checkpoint 4 calls $0.071; 35K writes), N0 15 calls $0.312; all 5/5 rounds, case 1.0. N/R 0.578, N0/R 0.496. Cost: OUTSIDE the +/-0.15 band of 0.813 (favourable, as on d10_w10: new session re-oriented cheaply). Quality: N guard PASS. N0 did NOT collapse (5/5 = R) on this exploratory task, unlike d5_w9 and d5_w1."
   },
   {
    "cell": "d10_w4_not_1234 (exploratory) @~97K, 62 min (BREAK_AT 94000)",

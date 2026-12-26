@@ -1,7 +1,7 @@
 # Coming Back After the Prompt Cache Expires: Resume the Session, or Start Fresh From a Note?
 
-> **Status: work in progress (last updated 2026-12-25).** The results in §3 come from real runs, were
-> independently audited, and are final for the seven cells listed (six after an expired cache, one
+> **Status: work in progress (last updated 2026-12-26).** The results in §3 come from real runs, were
+> independently audited, and are final for the eight cells listed (seven after an expired cache, one
 > warm-cache control). Several planned tests are **not done yet**
 > (§5). Until they are, treat the conclusions in §4 as provisional. Older exploratory results are kept in §7
 > for transparency. They are **not** part of the claim.
@@ -100,6 +100,9 @@ Cost and quality from the break to the end of the task. Lower N/R means the note
 | **d10_w10** (spec-driven) · 95K | R | 10 | $0.580 | | 3/3 | 1.000 |
 | | N | 17 | **$0.286** | **0.49** | 3/3 | 1.000 |
 | | N0 | 19 | $0.253 | 0.44 | 3/3 | 1.000 |
+| **d9_w11** · 94–97K | R | 10 | $0.629 | | 5/5 | 1.000 |
+| | N | 17 | **$0.363** | **0.58** | 5/5 | 1.000 |
+| | N0 | 15 | $0.312 | 0.50 | 5/5 | 1.000 |
 | *Control:* **d5_w9** · 123K, **30-min** break (cache still warm) | R | 16 | **$0.497** | | 6/8 | 0.998 |
 | | N | 38 | $0.554 | 1.12 | 6/8 | 0.998 |
 
@@ -116,9 +119,10 @@ What the table shows:
   **45% cheaper** ($0.56 vs $1.01). The prediction was committed to git before the run (0.547), and the run
   measured 0.550. Both arms broke at the same round with almost the same context (193K vs 194K). Both failed
   the same single new test case in the last round, so quality was identical.
-- **Starting fresh without a note is a false economy when the requirements live in the conversation.** N0 is
-  cheapest on paper, but it failed every round after the break in both exploratory tasks where it ran. In d5_w1 it broke the data-ingest code, and the case score fell
-  from 0.99 to 0.05.
+- **Starting fresh without a note is a gamble.** N0 is cheapest on paper. In 2 of the 3 exploratory tasks where
+  it ran, it failed every round after the break: in d5_w1 it broke the data-ingest code, and the case score fell
+  from 0.99 to 0.05. In the third (d9_w11) it passed every round, like R and N. So the note doesn't always
+  matter, but leaving it out sometimes costs the whole rest of the task.
 - **With the note, quality stayed close to resume.** Case scores are within 0.01 of R in every cell. Rounds
   passed are the same or slightly lower:
   - **d5_w9 (3/9 vs 6/9):** the extra failures are one slip that lasted 5 rounds. The new session added new
@@ -138,6 +142,12 @@ What the table shows:
   model assumes a costlier re-read. R broke at 94.5K, N and N0 at 91.5K, all before round 7.
   d10_w12 and d11_w9 never reached a break point and d3_w9 was not used (Sonnet failed every round from
   round 1), so this is one spec-driven task.
+- **d9_w11 (exploratory) at ~95K: 42% cheaper, same quality.** Prediction committed before the run (757d68a):
+  0.81. Measured 0.58, outside the band in the note's favour, like d10_w10: the new session re-oriented cheaply
+  (35K tokens written to cache vs 105K for R). N reached the break point two rounds earlier than R and N0
+  (before round 11 at 94K, vs round 13 at 96–97K), so the comparison window starts at round 11 and includes R's
+  last two warm rounds before its break. All three arms passed all 5 rounds with case score 1.0, so here N0 did
+  not collapse either.
 - **Warm-cache control: inside the cache lifetime, resetting loses.** With a 30-minute break (Claude Code's
   subscription cache lives 1 hour), R's first call after the break read 122,860 of its 122,862 context tokens
   from cache. So resuming paid no re-write, and the note + new session cost **12% more** (N/R 1.115), with
@@ -145,7 +155,7 @@ What the table shows:
   the run (N/R > 1). The size does not: we predicted 1.41, and 1.12 is outside the ±0.15 band, so the model
   overstates what a warm reset costs. N broke two rounds earlier than R (before round 8 vs round 10, at
   121K vs 123K). The comparison window starts at round 8, so R's rounds 8–9 are ordinary warm-session work.
-- **Prediction check: 5 of 7 cells inside the ±0.15 band.**
+- **Prediction check: 5 of 8 cells inside the ±0.15 band; all 3 misses favour the note.**
 
   | Cell | Predicted N/R | Measured | |
   | :--- | :---: | :---: | :--- |
@@ -156,10 +166,11 @@ What the table shows:
   | d5_w1 · 193K | 0.55 | 0.55 | inside |
   | d5_w9 · 123K, 30-min control | 1.41 | 1.12 | **outside** |
   | d10_w10 · 95K, spec-driven | 0.82 | 0.49 | **outside** |
+  | d9_w11 · 94–97K | 0.81 | 0.58 | **outside** |
 
   The model's re-orientation cost for a new session is a single average measured on one early run. It was too
-  low for d12_w1 at 168K (the new session needed 54 calls) and far too high for the warm control and the
-  spec-driven task, where the new session found its way quickly. Both misses fall on the side that favours
+  low for d12_w1 at 168K (the new session needed 54 calls) and far too high for the warm control, the
+  spec-driven task and d9_w11, where the new session found its way quickly. Both misses fall on the side that favours
   the note.
 
 ## 4. What this means so far (provisional)
@@ -167,7 +178,7 @@ What the table shows:
 - **Where the saving comes from.** The saving after a break is roughly the one-time cache re-write that
   `--resume` pays, minus what the new session spends re-orienting. Both arms pay for all the work after the
   break, so the more work there is after the break, the smaller the percentage saving.
-- **When it is large.** Our cost model (`benchmarks/analysis/predict_costs.py`, within ±0.15 in 5 of 7 cells)
+- **When it is large.** Our cost model (`benchmarks/analysis/predict_costs.py`, within ±0.15 in 5 of 8 cells)
   predicts savings of **50% or more only when the context at the break is 250K tokens or more AND the
   work after the break is short**. That means a quick fix or question after lunch on a big session. The 294K
   and 193K cells matched it on two different tasks: 55% and 45% cheaper, with the same quality. The
@@ -195,8 +206,8 @@ What the table shows:
 | Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | **done, but only 1 of 4 tasks usable.** d10_w10: N0 did not collapse; N/R 0.49 (pre-registered 0.82: outside the band, favourable). d10_w12 and d11_w9 **did not qualify** (context stayed below the break point). d3_w9 not used: Sonnet failed every round from round 1, so the arms can't be compared on quality |
 | Other tools (agy, Codex, Gemini CLI, Copilot CLI) | The large-saving case applies mainly to tools without idle compaction | not started; model predictions only |
 | 30-minute warm-cache control (~123K) | Shows the reset *loses* while the cache is warm (predicted N/R 1.41) | **done**: N/R 1.12 (direction confirmed; size outside the ±0.15 band) |
-| At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | not started |
-| Trimmed raw logs + exact binary | So others can re-check every number without re-running | **done**: release `bench-target2-v1` (§6). The audit gives identical output on the trimmed logs for all 7 cells |
+| At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | **in progress.** Qualifier runs on the 3 largest unmeasured multi-round tasks: none reaches 170K+ (only d12_w1 does), so the 170K+ points stay at 1–2 tasks on EvoCode. ~95K: d9_w11 done (0.58); d10_w4_not_1234 (pred. 0.83) and d8_w5 (pred. 0.88) pre-registered (757d68a), not run yet |
+| Trimmed raw logs + exact binary | So others can re-check every number without re-running | **done**: release `bench-target2-v1` (§6). The audit gives identical output on the trimmed logs for all 8 cells |
 
 All runs so far use one model (Sonnet 5.5) and one tool (Claude Code). Results for other tools are model
 predictions only.
@@ -206,7 +217,7 @@ predictions only.
 ### Re-check the numbers without re-running (no model calls, no Docker)
 
 The GitHub release [`bench-target2-v1`](https://github.com/adityats2020/watcher/releases/tag/bench-target2-v1)
-holds one `.tar.gz` per run (25 runs: the 7 cells, the qualifier and did-not-qualify runs, and the
+holds one `.tar.gz` per run (31 runs: the 8 cells, the qualifier and did-not-qualify runs, and the
 no-break pilot) plus `SHA256SUMS`, and the exact Watcher binary the runs used.
 
 - **Trimmed logs** (`benchmarks/analysis/package_runs.py`): per round, the grader's `reward.txt` and

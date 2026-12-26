@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -1144,9 +1145,13 @@ func launchAgentInTerminal(root string, t *topic.Topic, agent string, trigger st
 	cmd.Env = withSessionEnv(os.Environ(), t.ID, t.FilePath, watcherSessionID)
 
 	stopLive := session.StartLiveSessionWithID(root, t.ID, agent, watcherSessionID)
+	var cleanupOnce sync.Once
 	cleanupSession := func() {
-		stopLive()
-		_ = session.RemoveSessionBinding(root, watcherSessionID)
+		cleanupOnce.Do(func() {
+			stopLive()
+			_ = session.RemoveSessionBinding(root, watcherSessionID)
+			_ = mux.ClearCurrentTabStatus(nil)
+		})
 	}
 	defer cleanupSession()
 

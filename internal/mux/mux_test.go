@@ -993,5 +993,111 @@ func TestMoveCurrentTabToTopicGroupAcrossMuxes(t *testing.T) {
 	}
 }
 
+type wmuxStaleLedgerMockRunner struct {
+	env        map[string]string
+	workspaces string
+	calls      []string
+}
+
+func (m *wmuxStaleLedgerMockRunner) Run(name string, args ...string) ([]byte, error) {
+	call := name + " " + strings.Join(args, " ")
+	m.calls = append(m.calls, call)
+	if strings.Contains(call, "list-workspaces --json") {
+		return []byte(m.workspaces), nil
+	}
+	if strings.Contains(call, "new-surface --json") {
+		return []byte(`{"id":"surf-live-2","ptyId":"pty-live-2"}`), nil
+	}
+	return []byte(`{}`), nil
+}
+
+func (m *wmuxStaleLedgerMockRunner) LookPath(file string) (string, error) {
+	if file == "wmux" {
+		return "/usr/bin/wmux", nil
+	}
+	return "", fmt.Errorf("not found")
+}
+
+func (m *wmuxStaleLedgerMockRunner) Getenv(key string) string {
+	return m.env[key]
+}
+
+func TestWMUXReconcilesStaleLedgerAndClearsStatus(t *testing.T) {
+	tempDir := t.TempDir()
+	// Pre-populate stale mux_groups.json with 5 dead PTYs for 'alpha'
+	staleLedger := &mux.GroupLedger{
+		Groups: map[string]*mux.TopicGroupEntry{
+			"alpha": {
+				GroupID:      "alpha",
+				MuxKind:      mux.KindWMUX,
+				MuxGroupName: "alpha",
+				AnchorID:     "ws-alpha",
+				WorkspaceIDs: []string{"dead-1", "dead-2", "dead-3", "dead-4", "dead-5"},
+			},
+		},
+	}
+	if err := mux.SaveLedger(tempDir, staleLedger); err != nil {
+		t.Fatalf("SaveLedger failed: %v", err)
+	}
+
+	subTopic := &topic.Topic{
+		Frontmatter: topic.Frontmatter{
+			ID:          "akai",
+			Title:       "Akai",
+			ParentTopic: "alpha",
+		},
+	}
+
+	// Only 1 live PTY ("pty-live-1") actually exists in ws-alpha; none of dead-1..5 exist.
+	runner := &wmuxStaleLedgerMockRunner{
+		env: map[string]string{
+			"WMUX_WORKSPACE_ID": "ws-alpha",
+			"WMUX_PTY_ID":       "pty-live-1",
+		},
+		workspaces: `[{"id":"ws-alpha","name":"alpha","activePtyId":"pty-live-1","ptyIds":["pty-live-1"]}]`,
+	}
+
+	entry, err := mux.SyncCurrentTabToTopicGroup(tempDir, subTopic, "agy", runner)
+	if err != nil {
+		t.Fatalf("SyncCurrentTabToTopicGroup failed: %v", err)
+	}
+	if len(entry.WorkspaceIDs) != 1 || entry.WorkspaceIDs[0] != "pty-live-1" {
+		t.Fatalf("expected stale PTYs pruned to [pty-live-1], got %v", entry.WorkspaceIDs)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	if strings.Contains(joined, "sessions)") {
+		t.Errorf("expected no stale '(N sessions)' suffix for 1 live session, got:\n%s", joined)
+	}
+	if !strings.Contains(joined, "set-status ↳ akai • agy --pane pty-live-1") {
+		t.Errorf("expected clean status badge without stale session count, got:\n%s", joined)
+	}
+
+	// Verify SyncCurrentTabToTopicGroup from a DIFFERENT workspace does not pollute alpha's ledger
+	otherRunner := &wmuxStaleLedgerMockRunner{
+		env: map[string]string{
+			"WMUX_WORKSPACE_ID": "ws-other",
+			"WMUX_PTY_ID":       "pty-other",
+		},
+		workspaces: `[{"id":"ws-alpha","name":"alpha","activePtyId":"pty-live-1","ptyIds":["pty-live-1"]},{"id":"ws-other","name":"Workspace 4","activePtyId":"pty-other","ptyIds":["pty-other"]}]`,
+	}
+	entryOther, err := mux.SyncCurrentTabToTopicGroup(tempDir, subTopic, "agy", otherRunner)
+	if err != nil {
+		t.Fatalf("SyncCurrentTabToTopicGroup from other workspace failed: %v", err)
+	}
+	for _, id := range entryOther.WorkspaceIDs {
+		if id == "pty-other" {
+			t.Errorf("did not expect pty-other from ws-other to be recorded in alpha's ledger: %v", entryOther.WorkspaceIDs)
+		}
+	}
+
+	// Verify ClearCurrentTabStatus clears the pane status on exit
+	if k := mux.ClearCurrentTabStatus(runner); k != mux.KindWMUX {
+		t.Fatalf("expected KindWMUX, got %q", k)
+	}
+	if joinedClear := strings.Join(runner.calls, "\n"); !strings.Contains(joinedClear, "set-status  --pane pty-live-1") {
+		t.Errorf("expected ClearCurrentTabStatus to clear pane status, got:\n%s", joinedClear)
+	}
+}
+
 
 

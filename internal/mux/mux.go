@@ -373,6 +373,7 @@ func SyncCurrentTabToTopicGroup(rootDir string, t *topic.Topic, agent string, r 
 		}
 		ledger.Groups[groupID] = entry
 	}
+	prevKind := entry.MuxKind
 	entry.MuxKind = kind
 	entry.UpdatedAt = time.Now().UTC()
 
@@ -416,23 +417,19 @@ func SyncCurrentTabToTopicGroup(rootDir string, t *topic.Topic, agent string, r 
 
 	case KindWMUX:
 		wmuxBin, _ := resolveWMUXBinary(r)
-		ptyID := strings.TrimSpace(r.Getenv("WMUX_PTY_ID"))
-		wsID, activePty := findOrCreateWMUXTopicWorkspace(r, wmuxBin, groupID, false)
-		if wsID == "" {
-			wsID = strings.TrimSpace(r.Getenv("WMUX_WORKSPACE_ID"))
-		}
-		if ptyID == "" {
-			ptyID = activePty
-		}
-		if wsID != "" {
-			entry.AnchorID = wsID
-		}
-		recID := ptyID
-		if recID == "" {
-			recID = wsID
-		}
-		if recID != "" && !contains(entry.WorkspaceIDs, recID) {
-			entry.WorkspaceIDs = append(entry.WorkspaceIDs, recID)
+		currWS := strings.TrimSpace(r.Getenv("WMUX_WORKSPACE_ID"))
+		ptyID := firstNonEmpty(r.Getenv("WMUX_PTY_ID"), r.Getenv("WMUX_PANE_ID"))
+		topicWS, _ := findWMUXWorkspace(r, wmuxBin, groupID, currWS)
+		reconcileWMUXEntry(entry, prevKind, topicWS)
+
+		if topicWS != nil && (currWS == "" || currWS == topicWS.ID || (ptyID != "" && contains(topicWS.PtyIDs, ptyID))) {
+			if ptyID == "" {
+				ptyID = topicWS.ActivePtyID
+			}
+			recID := firstNonEmpty(ptyID, topicWS.ID)
+			if recID != "" && !contains(entry.WorkspaceIDs, recID) {
+				entry.WorkspaceIDs = append(entry.WorkspaceIDs, recID)
+			}
 		}
 
 		statusText := t.SidebarTabTitle(agent)
@@ -534,6 +531,7 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 		}
 		ledger.Groups[groupID] = entry
 	}
+	prevKind := entry.MuxKind
 	entry.MuxKind = kind
 	entry.UpdatedAt = time.Now().UTC()
 
@@ -609,10 +607,14 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 
 	case KindWMUX:
 		wmuxBin, _ := resolveWMUXBinary(r)
+		// Reconcile stale ledger entries against live wmux workspaces/PTYs before spawning.
+		liveWS, _ := findWMUXWorkspace(r, wmuxBin, groupID, "")
+		reconcileWMUXEntry(entry, prevKind, liveWS)
+
 		// In wmux, each sidebar Workspace represents the Topic Group (e.g. "core-architecture").
 		// 1st session creates the Topic Workspace named <groupID>;
 		// 2nd+ session (from any window, or for any subtopic) opens a new Surface (tab) inside that existing Topic Workspace!
-		wsID, targetPty, existed, err := spawnInWMUXTopicWorkspace(r, wmuxBin, groupID)
+		wsID, targetPty, _, err := spawnInWMUXTopicWorkspace(r, wmuxBin, groupID)
 		if err != nil {
 			return kind, err
 		}
@@ -625,7 +627,7 @@ func SpawnGroupedTab(rootDir string, t *topic.Topic, agent string, r CommandRunn
 		}
 
 		statusLabel := t.SidebarTabTitle(agent)
-		if existed || len(entry.WorkspaceIDs) > 1 {
+		if len(entry.WorkspaceIDs) > 1 {
 			statusLabel = fmt.Sprintf("%s (%d sessions)", statusLabel, len(entry.WorkspaceIDs))
 		}
 		if targetPty != "" {
@@ -853,6 +855,56 @@ func focusAndCleanupTMUXSession(r CommandRunner, currSess, targetGroupID, newPan
 		if _, err := r.LookPath("wmctrl"); err == nil {
 			_, _ = r.Run("wmctrl", "-a", targetGroupID)
 		}
+	}
+}
+
+func findWMUXWorkspace(r CommandRunner, wmuxBin, groupID, currWS string) (topicWS *wmuxWorkspaceItem, currWSItem *wmuxWorkspaceItem) {
+	out, err := r.Run(wmuxBin, "list-workspaces", "--json")
+	if err != nil || len(out) == 0 {
+		return nil, nil
+	}
+	var list []wmuxWorkspaceItem
+	if json.Unmarshal(out, &list) != nil {
+		return nil, nil
+	}
+	for i := range list {
+		if topicWS == nil && groupID != "" && strings.EqualFold(list[i].Name, groupID) {
+			item := list[i]
+			topicWS = &item
+		}
+		if currWSItem == nil && currWS != "" && list[i].ID == currWS {
+			item := list[i]
+			currWSItem = &item
+		}
+	}
+	return topicWS, currWSItem
+}
+
+func reconcileWMUXEntry(entry *TopicGroupEntry, prevKind Kind, liveWS *wmuxWorkspaceItem) {
+	if entry == nil {
+		return
+	}
+	if prevKind != "" && prevKind != KindWMUX {
+		entry.AnchorID = ""
+		entry.WorkspaceIDs = nil
+	}
+	if liveWS == nil {
+		entry.AnchorID = ""
+		entry.WorkspaceIDs = nil
+		return
+	}
+	if entry.AnchorID != "" && entry.AnchorID != liveWS.ID {
+		entry.WorkspaceIDs = nil
+	}
+	entry.AnchorID = liveWS.ID
+	if len(liveWS.PtyIDs) > 0 {
+		live := make([]string, 0, len(entry.WorkspaceIDs))
+		for _, id := range entry.WorkspaceIDs {
+			if contains(liveWS.PtyIDs, id) {
+				live = append(live, id)
+			}
+		}
+		entry.WorkspaceIDs = live
 	}
 }
 
@@ -1520,6 +1572,28 @@ func UpdateCurrentTabLabel(t *topic.Topic, agent string, r CommandRunner) Kind {
 		}
 	}
 
+	return kind
+}
+
+// ClearCurrentTabStatus clears any transient status badge set on the current multiplexer pane
+// when an agent session exits so closed sessions do not leave stale topic badges in the sidebar.
+func ClearCurrentTabStatus(r CommandRunner) Kind {
+	if r == nil {
+		r = DefaultRunner
+	}
+	kind := Detect(r)
+	if kind == KindWMUX {
+		wmuxBin, ok := resolveWMUXBinary(r)
+		if !ok {
+			return kind
+		}
+		ptyID := firstNonEmpty(r.Getenv("WMUX_PTY_ID"), r.Getenv("WMUX_PANE_ID"))
+		if ptyID != "" {
+			_, _ = r.Run(wmuxBin, "set-status", "", "--pane", ptyID)
+		} else {
+			_, _ = r.Run(wmuxBin, "set-status", "")
+		}
+	}
 	return kind
 }
 

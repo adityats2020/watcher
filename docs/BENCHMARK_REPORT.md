@@ -1,14 +1,15 @@
 # Coming Back After the Prompt Cache Expires: Resume the Session, or Start Fresh From a Note?
 
-> **Status: work in progress (last updated 2026-12-18).** The results in §3 come from real runs, were
-> independently audited, and are final for the five cells listed. Several planned tests are **not done yet**
+> **Status: work in progress (last updated 2026-12-25).** The results in §3 come from real runs, were
+> independently audited, and are final for the seven cells listed (six after an expired cache, one
+> warm-cache control). Several planned tests are **not done yet**
 > (§5). Until they are, treat the conclusions in §4 as provisional. Older exploratory results are kept in §7
 > for transparency. They are **not** part of the claim.
 
 ## 1. The question
 
-AI coding tools cache the conversation on the provider's side. Each call reads the cached prefix at about
-**0.1×** the normal input price, instead of paying for it again. The cache only lives for a limited time.
+AI coding tools cache the conversation on the provider's side. Each call reads the cached prefix at a fraction of the normal
+input price (**0.05×** for Sonnet 5.5, 0.1× for many other models), instead of paying for it again. The cache only lives for a limited time.
 For Claude Code subscribers that is 1 hour for the main conversation. When you come back after the cache has
 expired, `--resume` sends the **whole** conversation again and pays the cache-write price on all of it.
 
@@ -58,16 +59,25 @@ Script: `benchmarks/analysis/plot_test_parameters.py`.*
   - The break happened, with no calls inside it (except N's checkpoint, made while the cache was still warm).
   - The idle gap was at least 62 minutes.
   - R's first call after the break re-wrote at least 80% of the context, which proves the cache had expired.
+    For the 30-minute control the check is reversed (`--warm`): R must *read* at least 80% from cache.
   - N and N0 continued in a new session.
 
   Every run reported below passes all checks.
+- **Which tasks qualify:** a cell needs the context to reach the break point at a round boundary before the
+  last round. If no arm gets there, the cell is reported as "did not qualify" and the threshold is not
+  lowered afterwards. For the spec-driven tasks we first ran R once without a break (a "qualifier" run, same
+  harness with an unreachable break point) to measure the context at each round boundary, then committed the
+  break point and prediction before running R, N and N0.
 - **Quality:**
   - Main measure: average case score from the official verifiers for rounds from the break onward.
   - Also reported: rounds passed (all-or-nothing) and regressions (an earlier requirement that breaks later).
 - **Predictions:** `benchmarks/results/predictions_target2_cells.json`. Pass rule: measured N/R within ±0.15 of
-  the prediction. The d12_w1 predictions were recorded in our working log before those runs, but they were
-  first committed to git on 2026-12-18. So git does not prove their order. The d5 rows are back-tests, not
-  predictions. From now on, predictions are committed before each run starts.
+  the prediction.
+  - Committed to git before the run: d5_w1 @193K (3c9f30a), the 30-minute control (997cb1c), d10_w12
+    (d1617ad), d10_w10 (936eee1).
+  - Recorded in our working log before the run but first committed on 2026-12-18, so git does not prove
+    their order: d12_w1 @168K and @294K.
+  - Back-tests (the model was calibrated after these runs): d5_w9 @123K and d5_w1 @122K.
 
 ## 3. Results
 
@@ -97,8 +107,8 @@ Cost and quality from the break to the end of the task. Lower N/R means the note
 
 What the table shows:
 
-- **The note was cheaper than resuming in every cell.** Around 120–170K of context it was 11% to 37% cheaper
-  after the break. At **294K it was 55% cheaper** ($0.95 vs $2.10), with the same quality. The model predicted
+- **After an expired cache, the note was cheaper than resuming in every cell.** Around 120–170K of context it
+  was 11% to 37% cheaper after the break; on the spec-driven task at 95K, 51% cheaper (see below). At **294K it was 55% cheaper** ($0.95 vs $2.10), with the same quality. The model predicted
   0.454 and the run measured 0.453. In that cell the note arm reached the break at 271K, against 294K for R.
   Had R broken at 271K, its re-write would have been about $0.11 smaller, giving N/R of about 0.48. The
   checkpoint itself ($0.14, made before the pause) is included in N's cost.
@@ -106,8 +116,8 @@ What the table shows:
   **45% cheaper** ($0.56 vs $1.01). The prediction was committed to git before the run (0.547), and the run
   measured 0.550. Both arms broke at the same round with almost the same context (193K vs 194K). Both failed
   the same single new test case in the last round, so quality was identical.
-- **Starting fresh without a note is a false economy.** N0 is cheapest on paper, but it failed every round
-  after the break in both tasks where it ran. In d5_w1 it broke the data-ingest code, and the case score fell
+- **Starting fresh without a note is a false economy when the requirements live in the conversation.** N0 is
+  cheapest on paper, but it failed every round after the break in both exploratory tasks where it ran. In d5_w1 it broke the data-ingest code, and the case score fell
   from 0.99 to 0.05.
 - **With the note, quality stayed close to resume.** Case scores are within 0.01 of R in every cell. Rounds
   passed are the same or slightly lower:
@@ -135,19 +145,35 @@ What the table shows:
   the run (N/R > 1). The size does not: we predicted 1.41, and 1.12 is outside the ±0.15 band, so the model
   overstates what a warm reset costs. N broke two rounds earlier than R (before round 8 vs round 10, at
   121K vs 123K). The comparison window starts at round 8, so R's rounds 8–9 are ordinary warm-session work.
-- **Prediction check:** the 168K cell was predicted at N/R 0.74 and measured 0.87. That is inside the ±0.15
-  band, but the saving was smaller than modelled: the new session needed 54 calls to re-orient where the
-  model assumed fewer. In that cell N also reached the break with more context (180K vs 168K for R).
+- **Prediction check: 5 of 7 cells inside the ±0.15 band.**
+
+  | Cell | Predicted N/R | Measured | |
+  | :--- | :---: | :---: | :--- |
+  | d5_w9 · 123K (back-test) | 0.68 | 0.63 | inside |
+  | d5_w1 · 122K (back-test) | 0.79 | 0.89 | inside |
+  | d12_w1 · 168K | 0.74 | 0.87 | inside (upper edge) |
+  | d12_w1 · 294K | 0.45 | 0.45 | inside |
+  | d5_w1 · 193K | 0.55 | 0.55 | inside |
+  | d5_w9 · 123K, 30-min control | 1.41 | 1.12 | **outside** |
+  | d10_w10 · 95K, spec-driven | 0.82 | 0.49 | **outside** |
+
+  The model's re-orientation cost for a new session is a single average measured on one early run. It was too
+  low for d12_w1 at 168K (the new session needed 54 calls) and far too high for the warm control and the
+  spec-driven task, where the new session found its way quickly. Both misses fall on the side that favours
+  the note.
 
 ## 4. What this means so far (provisional)
 
 - **Where the saving comes from.** The saving after a break is roughly the one-time cache re-write that
   `--resume` pays, minus what the new session spends re-orienting. Both arms pay for all the work after the
   break, so the more work there is after the break, the smaller the percentage saving.
-- **When it is large.** Our cost model (`benchmarks/analysis/predict_costs.py`, accurate to about ±0.15 so
-  far) predicts savings of **50% or more only when the context at the break is 250K tokens or more AND the
+- **When it is large.** Our cost model (`benchmarks/analysis/predict_costs.py`, within ±0.15 in 5 of 7 cells)
+  predicts savings of **50% or more only when the context at the break is 250K tokens or more AND the
   work after the break is short**. That means a quick fix or question after lunch on a big session. The 294K
-  and 193K cells confirmed it on two different tasks: 55% and 45% cheaper, with the same quality.
+  and 193K cells matched it on two different tasks: 55% and 45% cheaper, with the same quality. The
+  spec-driven task reached 51% at only 95K with a short follow-up (3 rounds), because its new session
+  re-oriented cheaply: when the repo documents the requirements well, the saving can be large at smaller
+  sizes too (one task).
 - **Where it does not apply:**
   - **Interactive Claude Code, sessions of 200K or more:** Claude Code already compacts these on its own after
     about 54 minutes idle. Against that, the model predicts the note costs about 14% *more*.
@@ -158,14 +184,16 @@ What the table shows:
 - **Rule of thumb:**
   - Inside a warm working burst: don't reset.
   - Coming back to a big, stale session for a short task: start fresh from a note.
-  - Never start fresh *without* a note.
+  - Don't start fresh *without* a note unless the requirements are fully written down in the repo. Even
+    then, the note cost little extra (N 0.49 vs N0 0.44 of resume on d10_w10) and is the safer choice.
 
 ## 5. Pending tests (disclaimers)
 
 | Test | Why | Status |
 | :--- | :--- | :--- |
 | More tasks at 190K+ | Two tasks so far (d12_w1 at 294K, d5_w1 at 193K) | not started |
-| Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | **d10_w10 done** (2026-12-25): break at 91–95K, all arms 3/3 rounds after it, N0 did not collapse; N/R 0.49 (pre-registered 0.82: outside the band, favourable). d10_w12 **did not qualify** (peak 67–74K < 80K break point; 7/7 rounds all arms). d11_w9 did not qualify (qualifier run peaked at 77K before the last round). d3_w9 not used (Sonnet failed every round from round 1). One spec-driven task, so a single data point |
+| Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | **done, but only 1 of 4 tasks usable.** d10_w10: N0 did not collapse; N/R 0.49 (pre-registered 0.82: outside the band, favourable). d10_w12 and d11_w9 **did not qualify** (context stayed below the break point). d3_w9 not used: Sonnet failed every round from round 1, so the arms can't be compared on quality |
+| Other tools (agy, Codex, Gemini CLI, Copilot CLI) | The large-saving case applies mainly to tools without idle compaction | not started; model predictions only |
 | 30-minute warm-cache control (~123K) | Shows the reset *loses* while the cache is warm (predicted N/R 1.41) | **done**: N/R 1.12 (direction confirmed; size outside the ±0.15 band) |
 | At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | not started |
 | Trimmed raw logs + one-command reproduction | So others can re-check every number without re-running | not started |
@@ -181,12 +209,19 @@ predictions only.
 # Hub feature (commit 5cb6507), so a build at HEAD differs. That exact binary will be published with the run logs (§5).
 GOOS=linux GOARCH=amd64 go build -o benchmarks/live/harbor_agent/bin/watcher ./cmd/watcher
 
-# One arm of one cell (break at first round boundary with context >= BREAK_AT; real 62-minute pause)
-BREAK_AT=120000 bash benchmarks/live/run_evocode.sh resume_break   theme_d12_w1_automation_productivity_greenfield_implementation
-BREAK_AT=120000 bash benchmarks/live/run_evocode.sh newsession_note theme_d12_w1_automation_productivity_greenfield_implementation
+# EvoCode-Bench: clone github.com/UniPat-AI/EvoCodeBench to benchmarks/datasets/EvoCodeBench
+# (we used commit f8fcfaa) and put the tasks from HF UnipatAI/EvoCodeBench (evocodebench_wotraj)
+# under data/EvoCodeBench. On Windows clone with core.autocrlf=false; keep the PC awake (lid open).
 
-# Audit and price (no model calls)
-python benchmarks/analysis/audit_target2.py <R_job> <N_job> [<N0_job>] --json out.jsonl
+# One arm of one cell (break at first round boundary with context >= BREAK_AT; real 62-minute pause)
+# arms: resume_break (R), newsession_note (N), newsession_nonote (N0)
+BREAK_AT=120000 bash benchmarks/live/run_evocode.sh resume_break    theme_d12_w1_automation_productivity_greenfield_implementation
+BREAK_AT=120000 bash benchmarks/live/run_evocode.sh newsession_note theme_d12_w1_automation_productivity_greenfield_implementation
+# 30-minute control: BREAK_SECONDS=1800. Qualifier run (no break): BREAK_AT=999999999.
+
+# Audit and price (no model calls); jobs land in benchmarks/datasets/evocode-runs/
+python benchmarks/analysis/audit_target2.py <R_job> <N_job> [<N0_job>] [--warm] --cell "<label>" --json out.jsonl
+python benchmarks/analysis/evocode_summary.py <job>   # per-round context, score and cost
 # Predictions and chart (no model calls)
 python benchmarks/analysis/predict_target2_cells.py
 python benchmarks/analysis/plot_test_parameters.py
@@ -218,5 +253,5 @@ Published results that remain relevant:
 2. TraceLab: Claude Code and Codex traces. https://arxiv.org/abs/2606.30560 (Apache-2.0)
 3. EvoCode-Bench. https://arxiv.org/abs/2605.24110 · https://github.com/UniPat-AI/EvoCodeBench
 4. Compact-Bench. https://arxiv.org/abs/2610.31710
-5. Handoff Debt (EMNLP 2026)
+5. Handoff Debt (EMNLP 2026). https://arxiv.org/abs/2606.02875
 6. Anthropic, prompt caching documentation (price ratios and cache lifetimes)

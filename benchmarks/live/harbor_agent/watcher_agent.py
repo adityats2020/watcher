@@ -10,19 +10,23 @@ What it adds on top of Harbor's built-in `claude-code` agent:
      `watcher install --global` installs) appended to the system prompt. Harbor points
      CLAUDE_CONFIG_DIR at its logs dir, so ~/.claude rules would not load.
   4. Watcher's PreCompact / SessionStart / SessionEnd hooks in the Claude settings layer, as
-     `watcher install --global` writes them. PreCompact feeds the checkpoint note to the
-     compaction summarizer; SessionStart restores it after a compaction, /clear or fresh start.
+     `watcher install --global` writes them. PreCompact checkpoints but prints nothing to the summarizer
+     (soft mode); SessionStart injects the checkpoint note after a compaction, /clear or new session.
 
-Classes (one per study arm; see docs/CHECKPOINTING_STUDY.md section 8):
-  WatcherClaudeCode       "Continuous + checkpoint": Watcher installed, session continues, native compaction.
-  WatcherClearClaudeCode  "Checkpoint + clear": at a step boundary, once the session's context is at or
-                          above WATCHER_CLEAR_AT tokens, send "checkpoint" (what a Watcher user types
-                          before /clear), then run the next step in a fresh session.
+Classes (one per arm; the published study, docs/BENCHMARK_REPORT.md, uses the three Target 2 arms):
+  ReapingClaudeCode           Base for every arm: stock Claude Code, stops leftover processes after each
+                              round, resumes with `claude --resume <id>`, snapshots /app per round.
+  ResumeAfterBreakClaudeCode  Target 2 arm R: real break of BREAK_SECONDS at the first round boundary with
+                              context >= BREAK_AT, then `--resume` the same session.
+  NewSessionNoteClaudeCode    Target 2 arm N: Watcher installed; "checkpoint" before the break (cache warm),
+                              then a new session that starts from the note (SessionStart hook).
+  NewSessionNoNoteClaudeCode  Target 2 arm N0: same break, then a new session with nothing carried over.
 
-  EarlyCompactClaudeCode  "Early /compact" (no Watcher): same decision rule as the clear arm, but sends
-                          `/compact` into the session and continues it.
-  NoNoteClearClaudeCode   "Clear, no note" (no Watcher): same decision rule, then a fresh session with
-                          nothing carried over.
+  Exploratory (ADR-016 Target 1 pilot, not in the report):
+  WatcherClaudeCode       Continuous + Watcher: session continues, native compaction.
+  WatcherClearClaudeCode  Checkpoint + clear at a round boundary once context >= WATCHER_CLEAR_AT.
+  EarlyCompactClaudeCode  Same rule, `/compact` in the session instead (no Watcher).
+  NoNoteClearClaudeCode   Same rule, fresh session with nothing carried over (no Watcher).
 
 Use: harbor run ... --agent watcher_agent:WatcherClaudeCode  (with this folder on PYTHONPATH)
 """

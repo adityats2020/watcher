@@ -1,21 +1,34 @@
-# Watcher Cost & Quality Benchmark Suite
+# Benchmarks
 
-This directory contains the reproducible **\$0-first** benchmark harness comparing:
-- **Antigravity CLI (`agy`) — Native Baseline**
-- **Antigravity App (`agy-app`) — Native Baseline**
-- **Watcher + Antigravity (`watcher + agy`)**
-- **Claude Code (`claude-code`) vs. Watcher + Claude Code** (adapter layer)
+The published study is [`docs/BENCHMARK_REPORT.md`](../docs/BENCHMARK_REPORT.md): after the prompt cache
+expires, is it cheaper to `--resume` a long session or to start a new one from a checkpoint note, and does
+quality hold? It runs [EvoCode-Bench](https://arxiv.org/abs/2605.24110) unmodified under Harbor, on a Claude
+subscription (no API key).
 
-## Structure
-- `replay/simulate.py`: **Tier 1 (\$0 Deterministic Replay)** across **Regime A (Continuous Sprint)** and **Regime B (Interrupted Workday / Multi-Session)** using real local `transcript.jsonl` files and/or published SWE-bench / Terminal-Bench trajectory logs.
-- `live/run_longmemeval.py`: **Tier 2 Track 1 (LongMemEval-S Canary)** measuring multi-session recall accuracy & real token cost via `agy` / `gemini` CLI.
-- `live/harbor_agy_agent.py`: **Tier 2 Track 2 (Harbor `BaseAgent` Adapter)** for running `AgyNativeAgent` vs. `AgyWatcherAgent` on Terminal-Bench / SWE-bench Verified in local Docker.
-- `live/APP_PROTOCOL.md`: **Tier 2 Track 3** protocol for apples-to-apples **Antigravity App** comparison via `watcher stats --transcript ... --json`.
-- `plot.py`: Generates PNG/SVG charts and Markdown tables from `results/*.jsonl`.
-- `generate_report.py`: Compiles `results/*.jsonl` into `../docs/BENCHMARK_REPORT.md`.
+## Files used by the report
 
-## Quick Start (\$0 Tier 1 Replay)
-```bash
-python benchmarks/replay/simulate.py --out benchmarks/results/tier1_replay.jsonl
-python benchmarks/generate_report.py
-```
+| File | What it does |
+| :--- | :--- |
+| `live/run_evocode.sh` | Runs one arm of one EvoCode task. Arms `resume_break` (R), `newsession_note` (N), `newsession_nonote` (N0); `BREAK_AT` and `BREAK_SECONDS` set the break. |
+| `live/harbor_agent/watcher_agent.py` | Harbor agent classes for every arm: stock Claude Code plus the break logic and, for N, Watcher. |
+| `live/harbor_agent/bin/watcher` | Linux Watcher binary used inside the containers (gitignored; build with `GOOS=linux GOARCH=amd64 go build -o benchmarks/live/harbor_agent/bin/watcher ./cmd/watcher`). The runs used sha256 `ff64b696…`. |
+| `live/keep_awake.ps1` | Stops Windows from idle-sleeping during the real 62-minute break. It cannot stop a lid close. |
+| `analysis/audit_target2.py` | Independent audit: prices every call from its tokens, checks the break, the cache expiry (or `--warm`) and the new sessions, and writes the result rows. |
+| `analysis/evocode_summary.py` | Per-round score, case score, context size and cost of one job. |
+| `analysis/predict_costs.py` | Cost model (Sonnet 5.5 prices, cache rules). |
+| `analysis/predict_target2_cells.py` | Per-cell predictions and back-tests. |
+| `analysis/plot_test_parameters.py` | The test-parameter chart in the report (`docs/charts/test_parameters.*`). |
+| `analysis/swechat_distribution.py` | Session-shape percentiles from the public SWE-chat dataset; input to `predict_costs.py`. |
+| `results/tier2_target2_claude.jsonl` | Audited result rows, one per cell. |
+| `results/predictions_target2_cells.json` | Predictions, pass rules and outcomes (which ones were committed before their run: report §2). |
+| `results/swechat_distribution.json` | Output of `swechat_distribution.py`. |
+
+Datasets and run outputs live under `benchmarks/datasets/` (gitignored). The report's §6 has the commands.
+
+## Exploratory files (not part of the claim)
+
+Earlier tests, kept for transparency and listed with their limits in the report's §7: `live/run_go_sprint.py`,
+`live/run_short_burst_go.py`, `live/run_longmemeval_s.py`, `live/run_compact_bench.py`, `live/run_conpact.py`,
+`live/run_swebench_long.py`, `live/run_target2_agy.py`, `replay/`, and the matching `results/tier1_*` and
+`results/tier2_*` files. `generate_report.py` builds `docs/BENCHMARK_REPORT_legacy.md` from them and never
+touches the hand-written report.

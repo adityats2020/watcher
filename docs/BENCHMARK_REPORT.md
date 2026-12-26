@@ -196,17 +196,47 @@ What the table shows:
 | Other tools (agy, Codex, Gemini CLI, Copilot CLI) | The large-saving case applies mainly to tools without idle compaction | not started; model predictions only |
 | 30-minute warm-cache control (~123K) | Shows the reset *loses* while the cache is warm (predicted N/R 1.41) | **done**: N/R 1.12 (direction confirmed; size outside the ±0.15 band) |
 | At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | not started |
-| Trimmed raw logs + one-command reproduction | So others can re-check every number without re-running | not started |
+| Trimmed raw logs + exact binary | So others can re-check every number without re-running | **done**: release `bench-target2-v1` (§6). The audit gives identical output on the trimmed logs for all 7 cells |
 
 All runs so far use one model (Sonnet 5.5) and one tool (Claude Code). Results for other tools are model
 predictions only.
 
 ## 6. Reproduce
 
+### Re-check the numbers without re-running (no model calls, no Docker)
+
+The GitHub release [`bench-target2-v1`](https://github.com/adityats2020/watcher/releases/tag/bench-target2-v1)
+holds one `.tar.gz` per run (25 runs: the 7 cells, the qualifier and did-not-qualify runs, and the
+no-break pilot) plus `SHA256SUMS`, and the exact Watcher binary the runs used.
+
+- **Trimmed logs** (`benchmarks/analysis/package_runs.py`): per round, the grader's `reward.txt` and
+  `test-stdout.txt`, Claude Code's stream output (`claude-code*.txt`, with `total_cost_usd`), the break log, the
+  Watcher note (`watcher-topic.md`), and the Claude Code session file. Harbor copies the whole session file into
+  every round, so each round keeps only its new lines. Left out: per-round `/app` snapshots, Claude Code's own
+  config and account files, and `trajectory.json` (the same calls as the session files). Before publishing,
+  `package_runs.py --verify` ran the audit on the trimmed and the original logs for every cell; the output was
+  identical.
+- **Binary**: `watcher-linux-amd64.gz`, sha256 `ff64b6964fbd9278163b1c1a36da29f76110645dc79d11f4a34c4fcdc9167bec`
+  after unzipping (`.gz` file: `f9d929234584f0bede6f1588aba2e9545ed8f0d8c5718dbd7dca83eef4450787`). It was built
+  on 2026-12-12 from the working tree later committed as `d7396e1`, before the Active Sessions Hub (`5cb6507`),
+  so a build at HEAD gives a different hash.
+
+```bash
+sha256sum -c SHA256SUMS
+for f in *.tar.gz; do tar xzf "$f"; done
+python benchmarks/analysis/audit_target2.py \
+  resume_break-claude-sonnet-5-5-d10_w10_ml_a-20261225-182422 \
+  newsession_note-claude-sonnet-5-5-d10_w10_ml_a-20261225-182425 \
+  newsession_nonote-claude-sonnet-5-5-d10_w10_ml_a-20261225-182428   # full paths to the extracted folders
+# Job names for every cell: benchmarks/results/tier2_target2_claude.jsonl (arms.*.job). Add --warm for the 30-minute control.
+# On Windows, prefix the paths with \\?\ (session paths inside the runs pass the 260-character limit).
+```
+
+### Re-run
+
 ```bash
 # Requires Docker, Harbor (uv tool install harbor), and a Claude subscription token (claude setup-token).
-# The runs used a Linux watcher binary with sha256 ff64b6964fbd9278... It was built before the Active Sessions
-# Hub feature (commit 5cb6507), so a build at HEAD differs. That exact binary will be published with the run logs (§5).
+# Use the released binary (above), or build one (a different hash from the runs):
 GOOS=linux GOARCH=amd64 go build -o benchmarks/live/harbor_agent/bin/watcher ./cmd/watcher
 
 # EvoCode-Bench: clone github.com/UniPat-AI/EvoCodeBench to benchmarks/datasets/EvoCodeBench
@@ -227,7 +257,7 @@ python benchmarks/analysis/predict_target2_cells.py
 python benchmarks/analysis/plot_test_parameters.py
 ```
 
-A full run of one arm on d12_w1 costs about $5–6.5 at list price. Run logs are not in git yet (§5).
+A full run of one arm on d12_w1 costs about $5–6.5 at list price.
 
 ## 7. Earlier exploratory results (not part of the claim)
 

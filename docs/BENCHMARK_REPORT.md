@@ -87,6 +87,9 @@ Cost and quality from the break to the end of the task. Lower N/R means the note
 | | N | 20 | **$0.950** | **0.45** | 1/1 | 1.000 |
 | **d5_w1** · 193K | R | 6 | $1.012 | | 1/2 | 0.977 |
 | | N | 24 | **$0.557** | **0.55** | 1/2 | 0.977 |
+| **d10_w10** (spec-driven) · 95K | R | 10 | $0.580 | | 3/3 | 1.000 |
+| | N | 17 | **$0.286** | **0.49** | 3/3 | 1.000 |
+| | N0 | 19 | $0.253 | 0.44 | 3/3 | 1.000 |
 | *Control:* **d5_w9** · 123K, **30-min** break (cache still warm) | R | 16 | **$0.497** | | 6/8 | 0.998 |
 | | N | 38 | $0.554 | 1.12 | 6/8 | 0.998 |
 
@@ -115,6 +118,16 @@ What the table shows:
   - **d12_w1 (3/4 vs 4/4):** one failed test case (`F18-c`). Both 294K runs made **the same mistake in the
     same round, before any break**. So this is a common misreading of the spec, not something
     the note caused.
+- **Spec-driven task: no-note sessions survive when the requirements live in repo files.** On d10_w10
+  (requirements in spec files under `/app/docs`), all three arms passed every round after a break at
+  91–95K, with case score 1.0. So N0 did **not** collapse here, as pre-registered: the note matters when
+  requirements live only in the conversation, much less when they are written down in the repo. The note was
+  still **51% cheaper** than resuming ($0.29 vs $0.58, checkpoint included). That beats the pre-registered
+  prediction of 0.82 by more than the ±0.15 band, so it counts as a **prediction miss** (in the favourable
+  direction): the new sessions here re-oriented cheaply (30K tokens written to cache vs 98K for R), where the
+  model assumes a costlier re-read. R broke at 94.5K, N and N0 at 91.5K, all before round 7.
+  d10_w12 and d11_w9 never reached a break point and d3_w9 was not used (Sonnet failed every round from
+  round 1), so this is one spec-driven task.
 - **Warm-cache control: inside the cache lifetime, resetting loses.** With a 30-minute break (Claude Code's
   subscription cache lives 1 hour), R's first call after the break read 122,860 of its 122,862 context tokens
   from cache. So resuming paid no re-write, and the note + new session cost **12% more** (N/R 1.115), with
@@ -152,7 +165,7 @@ What the table shows:
 | Test | Why | Status |
 | :--- | :--- | :--- |
 | More tasks at 190K+ | Two tasks so far (d12_w1 at 294K, d5_w1 at 193K) | not started |
-| Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | d10_w12 **did not qualify** (2026-12-24): context peaked at 67–74K, below the pre-registered 80K break point, so no break happened; all 3 arms passed 7/7 rounds. Threshold not changed. d3_w9, d11_w9, d10_w10 not started |
+| Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | **d10_w10 done** (2026-12-25): break at 91–95K, all arms 3/3 rounds after it, N0 did not collapse; N/R 0.49 (pre-registered 0.82: outside the band, favourable). d10_w12 **did not qualify** (peak 67–74K < 80K break point; 7/7 rounds all arms). d11_w9 did not qualify (qualifier run peaked at 77K before the last round). d3_w9 not used (Sonnet failed every round from round 1). One spec-driven task, so a single data point |
 | 30-minute warm-cache control (~123K) | Shows the reset *loses* while the cache is warm (predicted N/R 1.41) | **done**: N/R 1.12 (direction confirmed; size outside the ±0.15 band) |
 | At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | not started |
 | Trimmed raw logs + one-command reproduction | So others can re-check every number without re-running | not started |

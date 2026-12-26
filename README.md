@@ -37,9 +37,10 @@ Coming back after the prompt cache expired (real 62-minute break, [EvoCode-Bench
 | 168K | `$3.23` | **`-13%`**, case score `0.998` vs `1.000` | not run |
 | 193K (short follow-up) | `$1.01` | **`-45%`** (`$0.56`), case score same as resume (predicted `-45%`) | not run |
 | 294K | `$2.10` | **`-55%`** (`$0.95`), case score same as resume (predicted `-55%`) | not run |
+| ~95K, spec-driven task (requirements in repo files) | `$0.58` | **`-51%`** (`$0.29`), case score same as resume | `-56%`, **no collapse** (all rounds passed) |
 | *Control:* ~123K, 30-min break (cache still warm) | `$0.50` | **`+12%`**: resetting loses while the cache is warm | not run |
 
-> ⚠️ **Disclaimer:** one model, one tool, 1–2 tasks per context size so far. Spec-driven tasks and more tasks per size are still pending (see the report's §5). Interactive Claude Code already compacts sessions of 200K+ tokens on its own after ~54 min idle, so large savings there are not expected.
+> ⚠️ **Disclaimer:** one model, one tool, 1–2 tasks per context size so far. Only one spec-driven task qualified; more tasks per size are still pending (see the report's §5). Interactive Claude Code already compacts sessions of 200K+ tokens on its own after ~54 min idle, so large savings there are not expected.
 
 ---
 

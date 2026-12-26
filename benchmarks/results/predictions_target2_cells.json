@@ -173,6 +173,114 @@
    "pass_rule": "audit_target2.py ALL PASS (cache expired); cost: N/R within +/-0.15 of 0.817; quality hypotheses (same as d10_w12): (1) N0 does NOT collapse when requirements live in repo spec files (N0 rounds passed >= R-1); (2) N guard: rounds passed >= R-1 and case score >= R-0.01. Cell does not qualify if no arm reaches 90K at a round boundary before the last round (run-to-run context varies; reported as such, threshold not changed). Arms breaking at different rounds are compared from the earliest break round, as before.",
    "declared": "2026-12-24, committed before the run started",
    "outcome": "2026-12-25 (added after the run): launch 1 (2026-12-24) invalid: lid closed 5 min after launch, PC slept ~24 h before any break; killed. Launch 2 (jobs *-d10_w10_ml_a-20261225-1824{22,25,28}): audit ALL PASS (a 4-min idle standby 19:04-19:08 fell inside the 62-min break; idle gaps 62.2-62.7 min). Breaks before round 7: R 94,537, N 91,476, N0 91,610. From round 7: R 10 calls $0.580, N 17 calls $0.286 (incl. checkpoint $0.054), N0 19 calls $0.253; all 3/3 rounds, case 1.0. N/R 0.494, N0/R 0.436. Cost: OUTSIDE the +/-0.15 band of 0.817 (favourable: model overstated new-session cost; N wrote 30K to cache vs R 98K). Quality: hypothesis (1) N0 does not collapse CONFIRMED (3/3 = R); (2) N guard PASS."
+  },
+  {
+   "cell": "exploratory qualifier runs (R arm, BREAK_AT 999999999 = no break): d9_w11, d10_w4_not_1234, d8_w5",
+   "purpose": "measure context at each round boundary on the largest unmeasured multi-round tasks, to add repeats per context size; not Target 2 cells",
+   "run": "2026-12-26 11:01 PST, Sonnet 5.5, binary sha256 ff64b696, jobs resume_break-claude-sonnet-5-5-{d9_w11_secur-20261226-110133, d10_w4_ml_ai-20261226-110137, d8_w5_cloud_-20261226-110141}",
+   "context_at_round_end_K": {
+    "d9_w11": [
+     34,
+     46,
+     57,
+     63,
+     68,
+     74,
+     78,
+     81,
+     85,
+     88,
+     92,
+     96,
+     100,
+     104,
+     108
+    ],
+    "d10_w4_not_1234": [
+     38,
+     43,
+     52,
+     58,
+     65,
+     71,
+     78,
+     83,
+     90,
+     97,
+     104,
+     109,
+     116
+    ],
+    "d8_w5": [
+     26,
+     32,
+     43,
+     54,
+     59,
+     65,
+     74,
+     81,
+     88,
+     93,
+     102
+    ]
+   },
+   "scores": {
+    "d9_w11": "15/15 rounds, case 1.0",
+    "d10_w4_not_1234": "11/13 (rounds 2 and 6 fail, case 0.85/0.98)",
+    "d8_w5": "3/11 (rounds 4-11 fail on a persistent bug, case 0.93-0.99)"
+   },
+   "cost_claude_reported_usd": {
+    "d9_w11": 1.18,
+    "d10_w4_not_1234": 1.38,
+    "d8_w5": 1.09
+   },
+   "outcome": "none reaches 170K+ (only d12_w1 does); all three qualify at ~88-98K with a short follow-up: cells below"
+  },
+  {
+   "cell": "d9_w11 (exploratory) @~96K, 62 min (BREAK_AT 94000)",
+   "ctx": 96906,
+   "calls": 6,
+   "growth": 1925,
+   "out": 1093,
+   "inputs": "measured from the d9_w11 qualifier R run: boundary before round 13 at 96.9K; rounds 13-15 = 6 calls, output 1093/call, growth 1925/call, cost $0.173 without a break. resume_after_break('sonnet-5.5', 96906, 6, 1925, 1093, 400000), model unchanged. Sensitivity: 14 calls 0.822; break at 91K 0.852",
+   "predicted_R_usd": 0.584,
+   "predicted_N_usd": 0.475,
+   "predicted_N_R": 0.813,
+   "predicted_N0_R": 0.702,
+   "run": "BREAK_AT=94000 (BREAK_SECONDS default 3720), arms resume_break (R) + newsession_note (N) + newsession_nonote (N0), Sonnet 5.5, binary sha256 ff64b696, task theme_d9_w11_security_automation_scripting (15 rounds)",
+   "pass_rule": "audit_target2.py ALL PASS (cache expired); cost: N/R within +/-0.15 of 0.813; quality: N guard rounds passed >= R-1 and case score >= R-0.01; N0 reported (exploratory task: earlier exploratory tasks saw N0 collapse; hypothesis N0 rounds passed < R-1 is reported either way). Cell does not qualify if no arm reaches BREAK_AT at a round boundary before the last round (reported as such, threshold not changed). Arms breaking at different rounds are compared from the earliest break round.",
+   "declared": "2026-12-26, committed before the run started"
+  },
+  {
+   "cell": "d10_w4_not_1234 (exploratory) @~97K, 62 min (BREAK_AT 94000)",
+   "ctx": 97719,
+   "calls": 9,
+   "growth": 2164,
+   "out": 1653,
+   "inputs": "measured from the d10_w4_not_1234 qualifier R run: boundary before round 11 at 97.7K; rounds 11-13 = 9 calls, output 1653/call, growth 2164/call, cost $0.318 without a break. resume_after_break('sonnet-5.5', 97719, 9, 2164, 1653, 400000), model unchanged. Sensitivity: 17 calls 0.846; break at 92K 0.863",
+   "predicted_R_usd": 0.772,
+   "predicted_N_usd": 0.642,
+   "predicted_N_R": 0.831,
+   "predicted_N0_R": 0.746,
+   "run": "BREAK_AT=94000 (BREAK_SECONDS default 3720), arms resume_break (R) + newsession_note (N) + newsession_nonote (N0), Sonnet 5.5, binary sha256 ff64b696, task theme_d10_w4_ml_ai_mlops_migration_upgrade__not_1234 (13 rounds)",
+   "pass_rule": "audit_target2.py ALL PASS (cache expired); cost: N/R within +/-0.15 of 0.831; quality: N guard rounds passed >= R-1 and case score >= R-0.01; N0 reported (exploratory task: earlier exploratory tasks saw N0 collapse; hypothesis N0 rounds passed < R-1 is reported either way). Cell does not qualify if no arm reaches BREAK_AT at a round boundary before the last round (reported as such, threshold not changed). Arms breaking at different rounds are compared from the earliest break round.",
+   "declared": "2026-12-26, committed before the run started"
+  },
+  {
+   "cell": "d8_w5 (exploratory) @~88K, 62 min (BREAK_AT 85000)",
+   "ctx": 88117,
+   "calls": 5,
+   "growth": 3105,
+   "out": 1339,
+   "inputs": "measured from the d8_w5 qualifier R run: boundary before round 10 at 88.1K; rounds 10-11 = 5 calls, output 1339/call, growth 3105/call, cost $0.170 without a break. resume_after_break('sonnet-5.5', 88117, 5, 3105, 1339, 400000), model unchanged. Sensitivity: 13 calls 0.885; break at 82K 0.927",
+   "predicted_R_usd": 0.551,
+   "predicted_N_usd": 0.487,
+   "predicted_N_R": 0.882,
+   "predicted_N0_R": 0.767,
+   "run": "BREAK_AT=85000 (BREAK_SECONDS default 3720), arms resume_break (R) + newsession_note (N) + newsession_nonote (N0), Sonnet 5.5, binary sha256 ff64b696, task theme_d8_w5_cloud_devops_integration_e2e_wiring (11 rounds)",
+   "pass_rule": "audit_target2.py ALL PASS (cache expired); cost: N/R within +/-0.15 of 0.882; quality: N guard rounds passed >= R-1 and case score >= R-0.01; N0 reported (exploratory task: earlier exploratory tasks saw N0 collapse; hypothesis N0 rounds passed < R-1 is reported either way). Cell does not qualify if no arm reaches BREAK_AT at a round boundary before the last round (reported as such, threshold not changed). Arms breaking at different rounds are compared from the earliest break round.",
+   "declared": "2026-12-26, committed before the run started"
   }
  ],
  "quality_metrics": {

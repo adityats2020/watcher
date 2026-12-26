@@ -53,6 +53,7 @@ def load(job: str, p: dict) -> dict:
     round_reported: dict[int, float] = {}
     rounds: dict[int, dict] = {}
     brk = None
+    restore_time = None
     for st in steps:
         r = rnum(st)
         for f in st.glob("agent/sessions/projects/*/*.jsonl"):
@@ -85,12 +86,20 @@ def load(job: str, p: dict) -> dict:
             if out.exists() else None
         rounds[r] = {"reward": float(rw.read_text().strip()) if rw.exists() else None,
                      "cases": (int(m.group(2)), int(m.group(1))) if m else None}
+        rt = st / "agent" / "restore.txt"
+        if rt.exists() and restore_time is None:  # fork mode: session files copied in from the shared source run
+            restore_time = int(dict(x.split("=", 1) for x in rt.read_text().split() if "=" in x)["restore_time"])
         bt = st / "agent" / "break.txt"
         if brk is None and bt.exists():
             kv = dict(x.split("=", 1) for x in bt.read_text().split())
             brk = {"round": r, "start": int(kv["break_start"]), "end": int(kv.get("break_end", 0)) or None,
                    "context": int(kv["context_tokens"]), "seconds": int(kv["break_seconds"])}
-    return {"name": root.name, "calls": calls, "reported": reported, "round_reported": round_reported,
+    if restore_time is not None:
+        # A restored session that this fork never continued (N0) has no cost line here: its calls belong to the
+        # source run, so drop them. Restored sessions the fork resumed (R, N's checkpoint) report a cumulative
+        # total_cost_usd that includes the source calls, so those stay and the cross-check still holds.
+        calls = {k: c for k, c in calls.items() if not (c["t"] < restore_time and c["session"] not in reported)}
+    return {"name": root.name, "restore_time": restore_time, "calls": calls, "reported": reported, "round_reported": round_reported,
             "rounds": rounds, "brk": brk}
 
 

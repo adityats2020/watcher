@@ -53,15 +53,30 @@ case "$ARM" in
   resume_break)      AGENT=(--agent watcher_agent:ResumeAfterBreakClaudeCode --resume-trajectory) ;;
   newsession_note)   AGENT=(--agent watcher_agent:NewSessionNoteClaudeCode --resume-trajectory) ;;
   newsession_nonote) AGENT=(--agent watcher_agent:NewSessionNoNoteClaudeCode --resume-trajectory) ;;
+  # Fork mode: one shared run, then every arm continues from its end state (watcher_agent.py "Fork mode").
+  #   SOURCE_STOP_AFTER=<k-1> bash run_evocode.sh fork_source <task>
+  #   RESTORE_FROM=<source job>/<trial>/steps/round-<k-1>/agent BREAK_ROUND=<k> bash run_evocode.sh fork_R|fork_N|fork_N0 <task>
+  fork_source) AGENT=(--agent watcher_agent:ForkSourceClaudeCode --resume-trajectory) ;;
+  fork_R)      AGENT=(--agent watcher_agent:ForkResumeClaudeCode --resume-trajectory) ;;
+  fork_N)      AGENT=(--agent watcher_agent:ForkNoteClaudeCode --resume-trajectory) ;;
+  fork_N0)     AGENT=(--agent watcher_agent:ForkNoNoteClaudeCode --resume-trajectory) ;;
   *) echo "unknown arm: $ARM" >&2; exit 1 ;;
 esac
 TIMEOUT=()
 case "$ARM" in  # the break happens inside one agent phase (task limit 1800s); same limit for all three arms
-  resume_break|newsession_note|newsession_nonote)
+  resume_break|newsession_note|newsession_nonote|fork_R|fork_N|fork_N0)
     export BREAK_AT="${BREAK_AT:-120000}" BREAK_SECONDS="${BREAK_SECONDS:-3720}"
     TIMEOUT=(--agent-timeout-multiplier 3.5) ;;
 esac
 export PYTHONPATH="$REPO/benchmarks/live/harbor_agent${PYTHONPATH:+:$PYTHONPATH}"
+case "$ARM" in
+  fork_source) [ -n "${SOURCE_STOP_AFTER:-}" ] || { echo "fork_source needs SOURCE_STOP_AFTER=<k-1>" >&2; exit 1; }
+               export SOURCE_STOP_AFTER ;;
+  fork_R|fork_N|fork_N0)
+    [ -n "${RESTORE_FROM:-}" ] && [ -n "${BREAK_ROUND:-}" ] || { echo "$ARM needs RESTORE_FROM and BREAK_ROUND" >&2; exit 1; }
+    [ -f "$RESTORE_FROM/snapshot.tgz" ] || { echo "no snapshot.tgz in $RESTORE_FROM" >&2; exit 1; }
+    export RESTORE_FROM="$(cygpath -w "$RESTORE_FROM" 2>/dev/null || echo "$RESTORE_FROM")" BREAK_ROUND ;;
+esac
 mkdir -p "$OUT"
 
 # Target 2 breaks wait in real time inside one agent phase. On 2026-12-13 the PC entered Modern Standby during
@@ -69,7 +84,7 @@ mkdir -p "$OUT"
 # invalid). Keep Windows from idle-sleeping while a break arm runs (lid close or the power button still sleeps it).
 KEEPAWAKE_PID=""
 case "$ARM" in
-  resume_break|newsession_note|newsession_nonote)
+  resume_break|newsession_note|newsession_nonote|fork_R|fork_N|fork_N0)
     if command -v powershell.exe >/dev/null; then
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$REPO/benchmarks/live/keep_awake.ps1")" >/dev/null 2>&1 &
       KEEPAWAKE_PID=$!

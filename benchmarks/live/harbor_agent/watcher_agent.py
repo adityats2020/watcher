@@ -206,13 +206,17 @@ class WatcherClaudeCode(ReapingClaudeCode):
         await self.exec_as_root(environment, command=f"chmod 755 {_REMOTE_BINARY}")
 
         wd = shlex.quote(self._workdir)
-        cleanup = " ; ".join(
-            f"(git ls-files --error-unmatch {shlex.quote(f)} >/dev/null 2>&1 && git checkout -- {shlex.quote(f)} || rm -f {shlex.quote(f)})"
-            for f in _SCAFFOLDED
-        )
+        # Remove what `watcher init` scaffolds, but keep files the task itself ships (e.g. d10_w10's AGENTS.md,
+        # which the first version deleted because /app is not a git repo): back them up before init, restore after.
+        files = " ".join(shlex.quote(f) for f in _SCAFFOLDED)
+        backup = f"pre=''; for f in {files}; do [ -e \"$f\" ] && pre=\"$pre $f\"; done; " \
+                 f"[ -n \"$pre\" ] && tar czf /tmp/.pre-scaffold.tgz $pre; "
+        cleanup = f"rm -f {files}; [ -f /tmp/.pre-scaffold.tgz ] && tar xzf /tmp/.pre-scaffold.tgz; " \
+                  f"echo \"# task files kept: ${{pre:-none}}\" >> /tmp/watcher-setup-kept.txt"
         script = (
             f"set -eu; cd {wd}; export WATCHER_LOCAL=1; "
             f"if [ ! -d .watcher ]; then "
+            f"  {backup}"
             f"  watcher init >/dev/null; "
             f"  watcher topic new {_TOPIC} >/dev/null; "
             f"  watcher switch {_TOPIC} --global >/dev/null; "
@@ -221,7 +225,8 @@ class WatcherClaudeCode(ReapingClaudeCode):
             f"  if [ -d .git ]; then grep -qx '.watcher/' .git/info/exclude 2>/dev/null || echo '.watcher/' >> .git/info/exclude; fi; "
             f"fi; "
             f"{{ echo '# active topic'; readlink .watcher/active; head -5 .watcher/active/topic.md;"
-            f"  echo '# git status (must be empty)'; git status --short 2>&1 || echo '(not a git repo)'; }} > /tmp/watcher-setup.txt 2>&1"
+            f"  echo '# git status (must be empty)'; git status --short 2>&1 || echo '(not a git repo)';"
+            f"  cat /tmp/watcher-setup-kept.txt 2>/dev/null; }} > /tmp/watcher-setup.txt 2>&1"
         )
         await self.exec_as_agent(environment, command=script)
 
@@ -294,12 +299,20 @@ def break_settings() -> tuple[int, int]:
     return int(os.environ.get("BREAK_AT", "120000")), int(os.environ.get("BREAK_SECONDS", "3720"))
 
 
+def break_round() -> int:
+    """BREAK_ROUND=k: break at the boundary before round k whatever the context (fork mode; all arms pause at the
+    same point). Unset or 0: the original rule, first boundary with context >= BREAK_AT."""
+    return int(os.environ.get("BREAK_ROUND", "0") or 0)
+
+
 class _BreakMixin:
     async def break_due(self, environment) -> tuple[bool, int]:  # noqa: ANN001
         r = await self.exec_as_agent(environment, command=f"test -f {_BREAK_MARK} && echo done || true")
         _, tokens = await self.latest_session(environment)
         if "done" in (r.stdout or ""):
             return False, tokens
+        if break_round():
+            return await current_round(self, environment) == break_round(), tokens
         return tokens >= break_settings()[0], tokens
 
     async def mark_break_start(self, environment, tokens: int, arm: str) -> None:  # noqa: ANN001
@@ -371,3 +384,114 @@ class NoNoteClearClaudeCode(ReapingClaudeCode):
             return
         await self.log(environment, "session-resume.txt", "fresh session, no note")
         await self.run(instruction, environment, context)
+
+
+# ---- Fork mode (2026-12-26): every arm continues from ONE shared run, so the arms differ only after the break. ----
+# Source: `fork_source` = WatcherClaudeCode (Watcher rule + hooks, so R and N share the same pre-break setup), one
+# continuous session; SOURCE_STOP_AFTER=k-1 makes later rounds no-ops (no model calls). Its step folder
+# steps/round-(k-1)/agent holds snapshot.tgz (/app incl. .watcher) and the session file.
+# Forks: RESTORE_FROM=<that agent folder>, BREAK_ROUND=k. Rounds < k-1 are no-ops; at round k-1 the fork wipes /app,
+# extracts the snapshot and copies the session files in (restore.txt logs the time); round k starts with the break.
+# Launch the forks right after the source ends: the cache the source wrote is still warm, so N's checkpoint is a
+# warm call (as for a real user), while R's resume after the 62-minute wait pays the real re-write.
+# Verifier results of no-op rounds are meaningless and ignored (the audit starts at the break round).
+_ROUND_FILE = "/tmp/.harbor-round"
+
+
+async def current_round(agent, environment) -> int:  # noqa: ANN001
+    r = await agent.exec_as_agent(environment, command=f"cat {_ROUND_FILE} 2>/dev/null || echo 0")
+    try:
+        return int((r.stdout or "0").strip() or 0)
+    except ValueError:
+        return 0
+
+
+class _ForkMixin:
+    """Counts rounds (outermost run/resume call only), makes skipped rounds no-ops, restores at RESTORE_ROUND."""
+
+    _in_step = False
+
+    async def _enter(self, environment) -> str:  # noqa: ANN001
+        await self.exec_as_agent(environment, command=f"echo $(( $(cat {_ROUND_FILE} 2>/dev/null || echo 0) + 1 )) > {_ROUND_FILE}")
+        k = await current_round(self, environment)
+        stop = int(os.environ.get("SOURCE_STOP_AFTER", "0") or 0)
+        src = os.environ.get("RESTORE_FROM", "")
+        if stop and k > stop:
+            return "skip"
+        if src:
+            restore_round = break_round() - 1
+            if k < restore_round:
+                return "skip"
+            if k == restore_round:
+                await self.restore(environment, Path(src))
+                return "skip"
+        return "run"
+
+    async def _step(self, call, instruction, environment, context):  # noqa: ANN001
+        if self._in_step:
+            return await call(instruction, environment, context)
+        self._in_step = True
+        try:
+            if await self._enter(environment) == "skip":
+                await self.log(environment, "fork.txt", f"round={await current_round(self, environment)} skipped (no model call)")
+                return None
+            return await call(instruction, environment, context)
+        finally:
+            self._in_step = False
+
+    async def run(self, instruction, environment, context):  # noqa: ANN001
+        return await self._step(super().run, instruction, environment, context)
+
+    async def resume(self, instruction, environment, context):  # noqa: ANN001
+        return await self._step(super().resume, instruction, environment, context)
+
+    remove_watcher_on_restore = False
+
+    async def restore(self, environment, src: Path) -> None:  # noqa: ANN001
+        snap = src / "snapshot.tgz"
+        sessions = sorted((src / "sessions" / "projects").glob("*/*.jsonl"), key=lambda f: f.stat().st_size)
+        if not snap.is_file() or not sessions:
+            raise RuntimeError(f"RESTORE_FROM {src}: snapshot.tgz or session files missing")
+        logs = self.environment_logs_dir.as_posix()
+        owner = (await self.exec_as_root(environment, command="stat -c %U /app")).stdout.strip() or "root"
+        await environment.upload_file(snap, "/tmp/restore.tgz")
+        await self.exec_as_root(environment, command=(
+            "set -e; find /app -mindepth 1 -delete; cd / && tar xzf /tmp/restore.tgz app; "
+            f"chown -R {shlex.quote(owner)} /app"
+            + ("; rm -rf /app/.watcher" if self.remove_watcher_on_restore else "")))
+        for f in sessions:  # largest (the main session) last, so `ls -t` finds it first
+            dest = f"{logs}/sessions/projects/{f.parent.name}/{f.name}"
+            await self.exec_as_root(environment, command=f"mkdir -p {shlex.quote(str(Path(dest).parent))}")
+            await environment.upload_file(f, dest)
+            await self.exec_as_root(environment, command=f"chown {shlex.quote(owner)} {shlex.quote(dest)}; touch {shlex.quote(dest)}")
+        r = await self.exec_as_agent(environment, command="date -u +%s")
+        sid, tokens = await self.latest_session(environment)
+        await self.log(environment, "restore.txt", f"restore_time={(r.stdout or '').strip()} source={src.as_posix()} "
+                                                    f"session={sid} context_tokens={tokens} watcher_removed={self.remove_watcher_on_restore}")
+
+
+class ForkSourceClaudeCode(_ForkMixin, WatcherClaudeCode):
+    """Shared pre-break run: Watcher installed, one continuous session, stops (no-ops) after SOURCE_STOP_AFTER."""
+
+
+class ForkResumeClaudeCode(_ForkMixin, _BreakMixin, WatcherClaudeCode):
+    """Fork arm R: same setup as the source (Watcher installed), `--resume` the same session after the break."""
+
+    async def resume(self, instruction, environment, context):  # noqa: ANN001
+        async def inner(ins, env, ctx):
+            due, tokens = await self.break_due(env)
+            if due:
+                await self.mark_break_start(env, tokens, "R")
+                await self.wait_out_break(env)
+            return await WatcherClaudeCode.resume(self, ins, env, ctx)
+        return await self._step(inner, instruction, environment, context)
+
+
+class ForkNoteClaudeCode(_ForkMixin, NewSessionNoteClaudeCode):
+    """Fork arm N: checkpoint with the cache still warm, break, new session that starts from the note."""
+
+
+class ForkNoNoteClaudeCode(_ForkMixin, NewSessionNoNoteClaudeCode):
+    """Fork arm N0: Watcher and its notes removed at restore (stock Claude Code); new session after the break."""
+
+    remove_watcher_on_restore = True

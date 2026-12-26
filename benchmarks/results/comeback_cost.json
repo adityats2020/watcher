@@ -1,0 +1,103 @@
+{
+ "method": "Splits each arm's cost after the break (from its own break round) into\n  work            = what the rest of the task costs anyway\n  cost of coming back:\n    R (resume)    = the cache re-write of the first call after the break, priced as write minus read\n                    (write $4.00 - read $0.10 per MTok, Sonnet 5.5, 1-hour cache)\n    N (note)      = N's cost after the break (checkpoint included) minus R's work\nso  R after break = work + R comeback,  N after break = work + N comeback.",
+ "cells": [
+  {
+   "cell": "d5_w9@123K",
+   "ctx_R": 123332,
+   "ctx_N": 120933,
+   "break_round_R": 9,
+   "break_round_N": 7,
+   "comparable": false,
+   "R_after_break": 0.8986,
+   "N_after_break": 0.6346,
+   "work": 0.4641,
+   "R_comeback": 0.4345,
+   "N_comeback": 0.1704,
+   "R_rewrite_tokens": 111411
+  },
+  {
+   "cell": "d5_w1@122K",
+   "ctx_R": 121644,
+   "ctx_N": 136101,
+   "break_round_R": 8,
+   "break_round_N": 9,
+   "comparable": false,
+   "R_after_break": 1.2882,
+   "N_after_break": 0.9822,
+   "work": 0.8261,
+   "R_comeback": 0.4621,
+   "N_comeback": 0.1561,
+   "R_rewrite_tokens": 118489
+  },
+  {
+   "cell": "d12_w1@168K",
+   "ctx_R": 168237,
+   "ctx_N": 180280,
+   "break_round_R": 4,
+   "break_round_N": 4,
+   "comparable": true,
+   "R_after_break": 3.232,
+   "N_after_break": 2.8074,
+   "work": 2.6012,
+   "R_comeback": 0.6308,
+   "N_comeback": 0.2062,
+   "R_rewrite_tokens": 161745
+  },
+  {
+   "cell": "d12_w1@294K",
+   "ctx_R": 294021,
+   "ctx_N": 271368,
+   "break_round_R": 7,
+   "break_round_N": 7,
+   "comparable": false,
+   "R_after_break": 2.0976,
+   "N_after_break": 0.9505,
+   "work": 0.9269,
+   "R_comeback": 1.1707,
+   "N_comeback": 0.0236,
+   "R_rewrite_tokens": 300168
+  },
+  {
+   "cell": "d5_w1@193K",
+   "ctx_R": 193053,
+   "ctx_N": 194349,
+   "break_round_R": 12,
+   "break_round_N": 12,
+   "comparable": true,
+   "R_after_break": 1.0123,
+   "N_after_break": 0.5567,
+   "work": 0.2717,
+   "R_comeback": 0.7406,
+   "N_comeback": 0.285,
+   "R_rewrite_tokens": 189904
+  },
+  {
+   "cell": "d10_w10@95K spec",
+   "ctx_R": 94537,
+   "ctx_N": 91476,
+   "break_round_R": 7,
+   "break_round_N": 7,
+   "comparable": true,
+   "R_after_break": 0.58,
+   "N_after_break": 0.2863,
+   "work": 0.2574,
+   "R_comeback": 0.3226,
+   "N_comeback": 0.0289,
+   "R_rewrite_tokens": 82719
+  },
+  {
+   "cell": "d9_w11@97K",
+   "ctx_R": 97021,
+   "ctx_N": 94188,
+   "break_round_R": 13,
+   "break_round_N": 11,
+   "comparable": false,
+   "R_after_break": 0.5036,
+   "N_after_break": 0.3633,
+   "work": 0.1699,
+   "R_comeback": 0.3338,
+   "N_comeback": 0.1934,
+   "R_rewrite_tokens": 85579
+  }
+ ]
+}

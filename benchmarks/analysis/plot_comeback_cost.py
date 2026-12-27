@@ -188,6 +188,50 @@ def plot_saving(rows: list[dict], n_back: float):
     print(f"wrote {CHARTS / 'saving_vs_work.png'} (+ .svg)")
 
 
+def plot_simple(rows: list[dict]):
+    """The headline in one picture: two sizes, two bars each, numbers on the bars."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    groups = fork_groups(rows)
+    if not groups:
+        return
+    fig, ax = plt.subplots(figsize=(7.2, 4.4), dpi=160)
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    w = 0.36
+    for i, g in enumerate(groups):
+        m = sum(g["N"]) / len(g["N"])
+        ax.bar(i - w / 2 - 0.01, g["R"], w, color=BLUE, label="Resume the old session" if i == 0 else None)
+        ax.bar(i + w / 2 + 0.01, m, w, color=ORANGE, label="Note, then a new session" if i == 0 else None)
+        ax.text(i - w / 2 - 0.01, g["R"] + 0.02, f"\\${g['R']:.2f}", ha="center", va="bottom", fontsize=11,
+                color=TEXT, fontweight="bold")
+        ax.text(i + w / 2 + 0.01, m + 0.02, f"\\${m:.2f}", ha="center", va="bottom", fontsize=11, color=TEXT,
+                fontweight="bold")
+        ax.text(i + w / 2 + 0.01, m / 2, f"3 runs:\n\\${min(g['N']):.2f}-{max(g['N']):.2f}", ha="center",
+                va="center", fontsize=8, color="white")
+        ax.text(i, max(g["R"], m) + 0.13, f"{(g['R'] - m) / g['R'] * 100:.0f}% less with the note", ha="center",
+                fontsize=10, color=TEXT)
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels([f"Session of {g['ctx'] // 1000}K tokens" for g in groups], fontsize=10, color=TEXT)
+    ax.tick_params(axis="x", length=0)
+    ax.set_ylim(0, max(g["R"] for g in groups) * 1.3)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v:.2f}"))
+    ax.set_ylabel("Cost to pick up where you left off")
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
+    fig.suptitle("Coming back to a coding session after an hour", x=0.02, ha="left", fontsize=12, color=TEXT,
+                 fontweight="bold")
+    ax.set_title("Claude Code + Sonnet 5.5. Same session, same stopping point; the work itself (same for both) is "
+                 "left out.\nBoth passed the same tests afterwards.", loc="left", fontsize=8, color=TEXT2)
+    fig.tight_layout()
+    for ext in ("png", "svg"):
+        fig.savefig(CHARTS / f"comeback_simple.{ext}", facecolor="white")
+    print(f"wrote {CHARTS / 'comeback_simple.png'} (+ .svg)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default=str(ROOT / "benchmarks" / "datasets" / "evocode-runs"))
@@ -206,6 +250,7 @@ def main():
             print(f"{r['cell']:18} ctx {r['ctx_R'] // 1000}K  R back ${r['R_comeback']:.3f}  N back ${r['N_comeback']:.3f}"
                   f"  work ${r['work']:.3f}  {'ok' if r['comparable'] else 'NOT comparable'}")
     plot(rows)
+    plot_simple(rows)
 
 
 if __name__ == "__main__":

@@ -119,6 +119,11 @@ One shared run, two pause points. Predictions were committed to git before the r
 | 160,260 tokens | $0.60 | **$0.36** (0.20 / 0.37 / 0.52) | ~40% | 102/103 / 102/103 ×3 |
 | 278,041 tokens | $1.10 | **$0.39** (0.25 / 0.34 / 0.57) | ~65% | 111/111 / 111/111 ×3 |
 
+![Coming back after an hour: resume vs note](charts/comeback_simple.png)
+
+The same data against session size, with the earlier single runs (blue = resume, orange = note; the line
+and dashed line are the two costs; bars on the big orange points = cheapest to most expensive of the 3 runs):
+
 ![Cost of coming back](charts/comeback_cost.png)
 
 *Big points: this design. Small points: the earlier single runs (§3.2); hollow ones are approximate because the

@@ -121,8 +121,10 @@ One shared run, two pause points. Predictions were committed to git before the r
 
 ![Coming back after an hour: resume vs note](charts/comeback_headline.png)
 
-*Every run is a dot. The note line is the average of the 6 repeated runs only; the earlier single runs (hollow)
-mostly came out cheaper, so the line is the cautious estimate. Script: `benchmarks/analysis/plot_comeback_cost.py`.*
+*Blue dots: resume at every session size we ran (its cost is the cache re-write, reliable in every run). Orange
+dots: the note at the two sizes where it was measured at exactly the same stopping point as resume (average of 3
+runs each). The earlier single runs are left out here (see §3.2–3.3). Script:
+`benchmarks/analysis/plot_comeback_cost.py`.*
 
 - **Resume's cost of coming back is predictable:** it re-wrote 95% and 101% of the context, $0.39 per 100K tokens.
 - **The note's cost of coming back is about flat:** a mean of $0.36 at 160K and $0.39 at 280K. Single runs vary

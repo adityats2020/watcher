@@ -84,8 +84,10 @@ def load(job: str, p: dict) -> dict:
         out = st / "verifier" / "test-stdout.txt"
         m = re.search(r"CASE_SUMMARY total_cases=(\d+) success_count=(\d+)", out.read_text(errors="replace")) \
             if out.exists() else None
-        rounds[r] = {"reward": float(rw.read_text().strip()) if rw.exists() else None,
-                     "cases": (int(m.group(2)), int(m.group(1))) if m else None}
+        fk = st / "agent" / "fork.txt"  # fork mode: rounds the agent skipped (no model call) are not graded work
+        skipped = fk.exists() and f"round={r} skipped" in fk.read_text()
+        rounds[r] = {"reward": None if skipped else (float(rw.read_text().strip()) if rw.exists() else None),
+                     "cases": None if skipped else ((int(m.group(2)), int(m.group(1))) if m else None)}
         rt = st / "agent" / "restore.txt"
         if rt.exists() and restore_time is None:  # fork mode: session files copied in from the shared source run
             restore_time = int(dict(x.split("=", 1) for x in rt.read_text().split() if "=" in x)["restore_time"])
@@ -98,8 +100,11 @@ def load(job: str, p: dict) -> dict:
         # A restored session that this fork never continued (N0) has no cost line here: its calls belong to the
         # source run, so drop them. Restored sessions the fork resumed (R, N's checkpoint) report a cumulative
         # total_cost_usd that includes the source calls, so those stay and the cross-check still holds.
-        calls = {k: c for k, c in calls.items() if not (c["t"] < restore_time and c["session"] not in reported)}
-    return {"name": root.name, "restore_time": restore_time, "calls": calls, "reported": reported, "round_reported": round_reported,
+        restored = {k: c for k, c in calls.items() if c["t"] < restore_time and c["session"] not in reported}
+        calls = {k: c for k, c in calls.items() if k not in restored}
+    else:
+        restored = {}
+    return {"name": root.name, "restore_time": restore_time, "calls": calls, "restored": restored, "reported": reported, "round_reported": round_reported,
             "rounds": rounds, "brk": brk}
 
 
@@ -118,7 +123,9 @@ def check_break(run: dict, arm: str, warm: bool = False) -> list[str]:
                    f"old session, cache warm (min read {reads:,})")
     inside = [c for c in inside if c not in ckpt]
     out.append(("PASS" if not inside else "FAIL") + f" no other model calls during the break ({len(inside)} found)")
-    pre = [c for c in calls if c["t"] <= b["start"]] + ckpt
+    # restored source calls (fork mode, sessions this fork never continued) still mark when work last happened
+    pre = sorted([c for c in calls if c["t"] <= b["start"]] + list(run.get("restored", {}).values()),
+                 key=lambda c: c["t"]) + ckpt
     post = [c for c in calls if c["t"] >= b["end"]]
     gap = (post[0]["t"] - pre[-1]["t"]) / 60
     out.append(("PASS" if gap * 60 >= b["seconds"] else "FAIL") + f" idle gap {gap:.1f} min (break set to {b['seconds'] / 60:.0f} min)")

@@ -461,7 +461,7 @@ class _ForkMixin:
             + ("; rm -rf /app/.watcher" if self.remove_watcher_on_restore else "")))
         for f in sessions:  # largest (the main session) last, so `ls -t` finds it first
             dest = f"{logs}/sessions/projects/{f.parent.name}/{f.name}"
-            await self.exec_as_root(environment, command=f"mkdir -p {shlex.quote(str(Path(dest).parent))}")
+            await self.exec_as_root(environment, command=f"mkdir -p {shlex.quote(dest.rsplit('/', 1)[0])}")
             await environment.upload_file(f, dest)
             await self.exec_as_root(environment, command=f"chown {shlex.quote(owner)} {shlex.quote(dest)}; touch {shlex.quote(dest)}")
         r = await self.exec_as_agent(environment, command="date -u +%s")

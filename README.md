@@ -29,19 +29,18 @@ watcher demo
 ```
 
 ### 📊 Measured So Far ([Benchmark Report](docs/BENCHMARK_REPORT.md), work in progress)
-Coming back after the prompt cache expired (real 62-minute break, [EvoCode-Bench](https://arxiv.org/abs/2605.24110), Claude Code + Sonnet 5.5, audited):
+Coming back to a session after the prompt cache expired (real 62-minute break, [EvoCode-Bench](https://arxiv.org/abs/2605.24110), Claude Code + Sonnet 5.5, audited). Same session, both arms paused at the same point, note arm repeated 3×:
 
-| Context at the break | `--resume` (cost after break) | Watcher note + new session | New session, no note |
-| :---: | :---: | :---: | :---: |
-| ~122–123K (2 tasks) | `$1.01` / `$1.29` | **`-37%` / `-11%`**, case score same as resume | cheaper, but **failed every round** after the break (2 of 3 exploratory tasks) |
-| 168K | `$3.23` | **`-13%`**, case score `0.998` vs `1.000` | not run |
-| 193K (short follow-up) | `$1.01` | **`-45%`** (`$0.56`), case score same as resume (predicted `-45%`) | not run |
-| 294K | `$2.10` | **`-55%`** (`$0.95`), case score same as resume (predicted `-55%`) | not run |
-| ~95K, spec-driven task (requirements in repo files) | `$0.58` | **`-51%`** (`$0.29`), case score same as resume | `-56%`, **no collapse** (all rounds passed) |
-| ~95K, exploratory task (d9_w11) | `$0.63` | **`-42%`** (`$0.36`), case score same as resume | `-50%`, no collapse here (all rounds passed) |
-| *Control:* ~123K, 30-min break (cache still warm) | `$0.50` | **`+12%`**: resetting loses while the cache is warm | not run |
+| Context when you come back | `--resume`: cost of coming back | Note + new session: cost of coming back | Saved | New tests passed first time |
+| :---: | :---: | :---: | :---: | :---: |
+| 160K | `$0.60` | **`$0.36`** (runs `$0.20`–`$0.52`) | ~40% | same (102/103) |
+| 278K | `$1.10` | **`$0.39`** (runs `$0.25`–`$0.57`) | ~65% | same (111/111) |
 
-> ⚠️ **Disclaimer:** one model, one tool, 1–2 tasks per context size so far. Only one spec-driven task qualified; more tasks per size are still pending (see the report's §5). Interactive Claude Code already compacts sessions of 200K+ tokens on its own after ~54 min idle, so large savings there are not expected.
+**In short:** `--resume` after an hour costs about **`$0.39` per 100K tokens of context** to rebuild the cache. A note + fresh start costs a roughly **flat `$0.35`–`0.40`**. So it pays off above **~100K tokens** and saves more the bigger the session. Starting fresh **without** a note failed every round after the break in 2 of 3 tasks (it lost track of how the project was built). Under an hour, just resume.
+
+![Cost of coming back](docs/charts/comeback_cost.png)
+
+> ⚠️ **Disclaimer:** approximate figures from one model, one tool and one benchmark; the repeated design covers one task so far. Interactive Claude Code already compacts sessions of 200K+ tokens on its own after ~54 min idle, so large savings there are not expected. Earlier single runs, their known problems and the pending tests are in the report.
 
 ---
 

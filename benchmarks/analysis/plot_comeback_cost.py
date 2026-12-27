@@ -54,7 +54,25 @@ def split(cell: dict, runs: Path) -> dict:
         "R_after_break": round(r_cost, 4), "N_after_break": round(n_cost, 4),
         "work": round(work, 4), "R_comeback": round(r_back, 4), "N_comeback": round(n_cost - work, 4),
         "R_rewrite_tokens": rewrite,
+        "repeated": "fork@" in cell["cell"],  # fork design: shared run, identical break point, N repeated x3
     }
+
+
+def fork_groups(rows):
+    """Fork-design rows grouped by break context: one R, several N repeats."""
+    g = {}
+    for r in rows:
+        if r.get("repeated"):
+            g.setdefault(r["ctx_R"], []).append(r)
+    return [{"ctx": k, "R": v[0]["R_comeback"], "N": [x["N_comeback"] for x in v],
+             "R_after": v[0]["R_after_break"], "N_after": [x["N_after_break"] for x in v], "work": v[0]["work"]}
+            for k, v in sorted(g.items())]
+
+
+def note_level(rows):
+    groups = fork_groups(rows)
+    vals = [n for g in groups for n in g["N"]] or sorted(r["N_comeback"] for r in rows)
+    return sum(vals) / len(vals), min(vals), max(vals)
 
 
 def plot(rows: list[dict]):
@@ -73,21 +91,29 @@ def plot(rows: list[dict]):
     xs = [r["ctx_R"] / 1000 for r in rows]
     xmax = max(xs) * 1.08
     ax.plot([0, xmax], [0, xmax * 1000 * WRITE_MINUS_READ], color=BLUE, linewidth=2, zorder=2)
-    for r in rows:
+    for r in rows:  # earlier single runs: small, light
+        if r.get("repeated"):
+            continue
         x = r["ctx_R"] / 1000
         hollow = not r["comparable"]
-        ax.scatter([x], [r["R_comeback"]], s=46, zorder=3, color="white" if hollow else BLUE,
-                   edgecolor=BLUE, linewidth=1.8)
-        ax.scatter([x], [r["N_comeback"]], s=46, zorder=3, color="white" if hollow else ORANGE,
-                   edgecolor=ORANGE, linewidth=1.8)
-    nb = sorted(r["N_comeback"] for r in rows)
-    med = nb[len(nb) // 2]
+        for y, c in ((r["R_comeback"], BLUE), (r["N_comeback"], ORANGE)):
+            ax.scatter([x], [y], s=22, zorder=3, color="white" if hollow else c, edgecolor=c, linewidth=1.2, alpha=0.55)
+    for g in fork_groups(rows):  # repeated design: big points, N mean with min-max bar
+        x = g["ctx"] / 1000
+        m = sum(g["N"]) / len(g["N"])
+        ax.scatter([x], [g["R"]], s=70, zorder=4, color=BLUE, edgecolor="white", linewidth=2)
+        ax.errorbar([x], [m], yerr=[[m - min(g["N"])], [max(g["N"]) - m]], fmt="none", ecolor=ORANGE,
+                    elinewidth=2, capsize=5, zorder=3)
+        ax.scatter([x], [m], s=70, zorder=4, color=ORANGE, edgecolor="white", linewidth=2)
+        ax.annotate(f"saves {(g['R'] - m) / g['R'] * 100:.0f}%", (x, (g["R"] + m) / 2), xytext=(8, 0),
+                    textcoords="offset points", fontsize=8, color=TEXT2, va="center")
+    med, lo, hi = note_level(rows)
     ax.axhline(med, color=ORANGE, linewidth=2, linestyle=(0, (4, 3)), zorder=1)
 
     ytop = max(r["R_comeback"] for r in rows) * 1.25
     ax.text(xmax * 0.03, ytop * 0.93, "Resume: re-writes the whole cache,\n~$0.39 per 100K tokens of context",
             color=TEXT, ha="left", va="top", fontsize=9)
-    ax.text(xmax * 0.03, med + 0.025, f"Note + new session: about flat (median ${med:.2f})", color=TEXT,
+    ax.text(xmax * 0.03, med + 0.025, f"Note + new session: about flat (~\\${med:.2f}; runs \\${lo:.2f}-{hi:.2f})", color=TEXT,
             ha="left", va="bottom", fontsize=9)
     be = med / WRITE_MINUS_READ / 1000
     ax.text(xmax * 0.03, ytop * 0.80, f"(the lines cross at ~{be:.0f}K: below that, the note doesn't pay)",
@@ -99,8 +125,8 @@ def plot(rows: list[dict]):
     ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v:.2f}"))
     fig.suptitle("Coming back after the cache expired: what it costs", x=0.02, ha="left", fontsize=12,
                  color=TEXT, fontweight="bold")
-    ax.set_title("Claude Code + Sonnet 5.5, EvoCode-Bench, real 62-min break. Each point is one run;\n"
-                 "hollow = the two arms paused at different points, so that pair is approximate.",
+    ax.set_title("Claude Code + Sonnet 5.5, EvoCode-Bench, real 62-min break. Big points: one shared run, both arms paused\n"
+                 "at the same point, note repeated 3x (bar = range). Small: earlier single runs (hollow = approximate).",
                  loc="left", fontsize=8, color=TEXT2)
     fig.tight_layout()
     CHARTS.mkdir(parents=True, exist_ok=True)
@@ -129,11 +155,22 @@ def plot_saving(rows: list[dict], n_back: float):
         ax.plot(xs, ys, color=col, linewidth=2, zorder=2)
         ax.text(3.02, ys[-1], f"{k}K", color=TEXT, va="center", fontsize=9)
     for r in rows:
+        if r.get("repeated"):
+            continue
         y = (1 - r["N_after_break"] / r["R_after_break"]) * 100
         hollow = not r["comparable"]
-        ax.scatter([r["work"]], [y], s=40, zorder=3, color="white" if hollow else TEXT, edgecolor=TEXT, linewidth=1.5)
+        ax.scatter([r["work"]], [y], s=24, zorder=3, color="white" if hollow else TEXT, edgecolor=TEXT, linewidth=1.2,
+                   alpha=0.55)
         ax.annotate(f"{r['ctx_R'] // 1000}K", (r["work"], y), xytext=(6, 4), textcoords="offset points",
-                    fontsize=8, color=TEXT2)
+                    fontsize=7, color=TEXT2)
+    for g in fork_groups(rows):
+        ys = [(1 - n / g["R_after"]) * 100 for n in g["N_after"]]
+        m = sum(ys) / len(ys)
+        ax.errorbar([g["work"]], [m], yerr=[[m - min(ys)], [max(ys) - m]], fmt="none", ecolor=TEXT, elinewidth=1.6,
+                    capsize=4, zorder=3)
+        ax.scatter([g["work"]], [m], s=60, zorder=4, color=TEXT, edgecolor="white", linewidth=1.5)
+        ax.annotate(f"{g['ctx'] // 1000}K (x3)", (g["work"], m), xytext=(7, 4), textcoords="offset points",
+                    fontsize=8, color=TEXT)
     ax.set_xlim(0, 3.25)
     ax.set_ylim(0, 100)
     ax.set_xlabel("Work left after the break (US$ it costs either way)")
@@ -143,7 +180,7 @@ def plot_saving(rows: list[dict], n_back: float):
     fig.suptitle("How much the note saves depends on size and on what's left to do", x=0.02, ha="left",
                  fontsize=12, color=TEXT, fontweight="bold")
     ax.set_title(f"Lines: context size at the break, from the measured costs of coming back (resume \\$0.39/100K, "
-                 f"note \\${n_back:.2f}).\nDots: measured runs (hollow = arms paused at different points). "
+                 f"note \\${n_back:.2f}).\nBig dots: repeated runs (bar = range of 3); small: single runs. "
                  "Inside the 1-hour cache lifetime, don't reset.", loc="left", fontsize=8, color=TEXT2)
     fig.tight_layout()
     for ext in ("png", "svg"):

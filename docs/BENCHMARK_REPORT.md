@@ -119,12 +119,10 @@ One shared run, two pause points. Predictions were committed to git before the r
 | 160,260 tokens | $0.60 | **$0.36** (0.20 / 0.37 / 0.52) | ~40% | 102/103 / 102/103 ×3 |
 | 278,041 tokens | $1.10 | **$0.39** (0.25 / 0.34 / 0.57) | ~65% | 111/111 / 111/111 ×3 |
 
-![Coming back after an hour: resume vs note](charts/comeback_simple.png)
+![Coming back after an hour: resume vs note](charts/comeback_headline.png)
 
-The same data against session size, with the earlier single runs (blue = resume, orange = note; the line
-and dashed line are the two costs; bars on the big orange points = cheapest to most expensive of the 3 runs):
-
-![Cost of coming back](charts/comeback_cost.png)
+*Every run is a dot. The note line is the average of the 6 repeated runs only; the earlier single runs (hollow)
+mostly came out cheaper, so the line is the cautious estimate.*
 
 *Big points: this design. Small points: the earlier single runs (§3.2); hollow ones are approximate because the
 arms paused at different points. Script: `benchmarks/analysis/plot_comeback_cost.py`.*

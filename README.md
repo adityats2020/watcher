@@ -38,7 +38,7 @@ Coming back to a session after the prompt cache expired (real 62-minute break, [
 
 **In short:** `--resume` after an hour costs about **`$0.39` per 100K tokens of context** to rebuild the cache. A note + fresh start costs a roughly **flat `$0.35`–`0.40`**. So it pays off above **~100K tokens** and saves more the bigger the session. Starting fresh **without** a note failed every round after the break in 2 of 3 tasks (it lost track of how the project was built). Under an hour, just resume.
 
-![Coming back after an hour: resume vs note](docs/charts/comeback_simple.png)
+![Coming back after an hour: resume vs note](docs/charts/comeback_headline.png)
 
 > ⚠️ **Disclaimer:** approximate figures from one model, one tool and one benchmark; the repeated design covers one task so far. Interactive Claude Code already compacts sessions of 200K+ tokens on its own after ~54 min idle, so large savings there are not expected. Earlier single runs, their known problems and the pending tests are in the report.
 

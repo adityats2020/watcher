@@ -232,6 +232,69 @@ def plot_simple(rows: list[dict]):
     print(f"wrote {CHARTS / 'comeback_simple.png'} (+ .svg)")
 
 
+def plot_headline(rows: list[dict]):
+    """Headline plot: cost of coming back vs session size, every run as a dot, no error bars."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(7.6, 4.8), dpi=160)
+    ax.grid(color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    xmax = 320
+    med, lo, hi = note_level(rows)
+    be = med / WRITE_MINUS_READ / 1000
+    xs = [0, xmax]
+    # saving region between the two lines, right of the crossing
+    ax.fill_between([be, xmax], [med, med], [be * 1000 * WRITE_MINUS_READ, xmax * 1000 * WRITE_MINUS_READ],
+                    color=ORANGE, alpha=0.10, linewidth=0, zorder=1)
+    ax.plot(xs, [x * 1000 * WRITE_MINUS_READ for x in xs], color=BLUE, linewidth=2.2, zorder=2)
+    ax.plot(xs, [med, med], color=ORANGE, linewidth=2.2, linestyle=(0, (5, 3)), zorder=2)
+    # one dot per run; resume once per distinct pause point
+    seen = set()
+    for r in rows:
+        x = r["ctx_R"] / 1000
+        if r["ctx_R"] not in seen:
+            seen.add(r["ctx_R"])
+            ax.scatter([x], [r["R_comeback"]], s=42, color=BLUE, edgecolor="white", linewidth=1.5, zorder=4)
+        if r.get("repeated"):
+            ax.scatter([x], [r["N_comeback"]], s=48, color=ORANGE, edgecolor="white", linewidth=1.5, zorder=4)
+        else:
+            ax.scatter([x], [r["N_comeback"]], s=38, color="white", edgecolor=ORANGE, linewidth=1.6, zorder=4)
+    from matplotlib.lines import Line2D
+    ax.legend(handles=[
+        Line2D([], [], marker="o", ls="", color=BLUE, markeredgecolor="white", markersize=7, label="Resume, measured"),
+        Line2D([], [], marker="o", ls="", color=ORANGE, markeredgecolor="white", markersize=7,
+               label="Note, repeated runs (same stopping point as resume)"),
+        Line2D([], [], marker="o", ls="", color="white", markeredgecolor=ORANGE, markeredgewidth=1.6, markersize=6,
+               label="Note, earlier single runs (less reliable)")],
+        loc="upper left", bbox_to_anchor=(0.0, 0.86), frameon=False, fontsize=8)
+    ax.axvline(be, color=TEXT2, linewidth=1, linestyle=":", zorder=1)
+    ax.text(be - 3, 1.36, f"break-even ~{be:.0f}K tokens", fontsize=8.5, color=TEXT2, va="top", ha="right")
+    ax.text(300, 300 * 1000 * WRITE_MINUS_READ + 0.06, "Resume", color=BLUE, fontsize=11, fontweight="bold",
+            ha="right")
+    ax.text(318, med + 0.05, "Note + new session", color=ORANGE, fontsize=11, fontweight="bold", ha="right")
+    ax.text(250, 0.62, "money saved\nby the note", color=TEXT2, fontsize=9, ha="center", va="center")
+    ax.set_xlim(0, xmax)
+    ax.set_ylim(0, 1.4)
+    ax.set_xlabel("Session size when you come back (thousand tokens)")
+    ax.set_ylabel("Cost to pick up where you left off")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v:.2f}"))
+    fig.suptitle("Coming back to a coding session after an hour: resume vs note", x=0.02, ha="left", fontsize=12,
+                 color=TEXT, fontweight="bold")
+    n = len(rows)
+    ax.set_title("Claude Code + Sonnet 5.5, real 62-minute break. Each dot is one run. Lines: resume = cache price x session "
+                 "size;\nnote = average of the 6 repeated runs "
+                 f"(\\${med:.2f}). The coding work after you return costs the same either way and is left out.",
+                 loc="left", fontsize=7.5, color=TEXT2)
+    fig.tight_layout()
+    for ext in ("png", "svg"):
+        fig.savefig(CHARTS / f"comeback_headline.{ext}", facecolor="white")
+    print(f"wrote {CHARTS / 'comeback_headline.png'} (+ .svg)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default=str(ROOT / "benchmarks" / "datasets" / "evocode-runs"))
@@ -251,6 +314,7 @@ def main():
                   f"  work ${r['work']:.3f}  {'ok' if r['comparable'] else 'NOT comparable'}")
     plot(rows)
     plot_simple(rows)
+    plot_headline(rows)
 
 
 if __name__ == "__main__":

@@ -282,6 +282,20 @@
    "run": "BREAK_AT=85000 (BREAK_SECONDS default 3720), arms resume_break (R) + newsession_note (N) + newsession_nonote (N0), Sonnet 5.5, binary sha256 ff64b696, task theme_d8_w5_cloud_devops_integration_e2e_wiring (11 rounds)",
    "pass_rule": "audit_target2.py ALL PASS (cache expired); cost: N/R within +/-0.15 of 0.882; quality: N guard rounds passed >= R-1 and case score >= R-0.01; N0 reported (exploratory task: earlier exploratory tasks saw N0 collapse; hypothesis N0 rounds passed < R-1 is reported either way). Cell does not qualify if no arm reaches BREAK_AT at a round boundary before the last round (reported as such, threshold not changed). Arms breaking at different rounds are compared from the earliest break round.",
    "declared": "2026-12-26, committed before the run started"
+  },
+  {
+   "cell": "FORK design, d12_w1 (Sonnet 5.5): shared source run to round 6; forks at ~170K (restore round-3, break before round 4) and ~290K (restore round-6, break before round 7)",
+   "run": "source: SOURCE_STOP_AFTER=6 fork_source (Watcher installed); forks: RESTORE_FROM=<source>/steps/round-(k-1)/agent BREAK_ROUND=k SOURCE_STOP_AFTER=k (one post-break round), launched right after the source finishes round k-1 (warm cache for N's checkpoint); per size R x1, N x3; 62-min break; binary ff64b696; harness da30689",
+   "metric": "cost of coming back (plot_comeback_cost.py split): R = first post-break cache re-write x (write - read price); N = N's post-break cost (checkpoint included) - R's work. Quality: share of new test cases after the break passing when first tested.",
+   "predicted": {
+    "R_comeback_usd": "(0.90-1.00) x context x $3.90/MTok: ~$0.59-0.66 at 168K, ~$1.03-1.15 at 294K (resume re-writes 90-100% of context once the 1-hour cache has expired)",
+    "N_comeback_usd": "about flat across sizes: $0.17 (single-run median so far, range 0.02-0.29); prediction: mean of the 3 repeats per size within $0.05-0.30",
+    "saving_of_comeback": "(R - N)/R >= 0.6 at 168K and >= 0.75 at 294K",
+    "quality": "N's new-case pass rate (first test) >= R's minus 2 points at each size"
+   },
+   "pass_rule": "audit_target2.py ALL PASS per fork (fork mode); predictions above checked per size; misses reported as misses, no re-tuning.",
+   "opus_followup": "planned after the Sonnet forks: Opus forks from the same source at one size, R x1 + N x1-2; R comeback predicted = re-write x $7.80/MTok; Opus N's checkpoint cannot be warm (different model) so its cache writes are repriced at the read price (disclosed).",
+   "declared": "2026-12-26, committed before the source run started"
   }
  ],
  "quality_metrics": {

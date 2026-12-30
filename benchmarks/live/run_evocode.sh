@@ -99,6 +99,6 @@ harbor run --yes \
   -m "anthropic/$MODEL" \
   "${WINDOW_ENV[@]}" \
   "${TIMEOUT[@]}" \
-  --agent-setup-timeout-multiplier 3 \
+  --agent-setup-timeout-multiplier "${SETUP_MULT:-3}" \
   -e docker -k 1 -n 1 \
   -o "$OUT" --job-name "${ARM}${WTAG}-${MODEL}-${TASK:6:12}-$(date +%Y%m%d-%H%M%S)"

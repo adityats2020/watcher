@@ -311,7 +311,8 @@
     "quality": "N's new-case pass rate (first test) >= R's minus 2 points at each size"
    },
    "pass_rule": "audit_target2.py --cold-checkpoint ALL PASS per fork; predictions checked per size; misses reported as misses, no re-tuning.",
-   "declared": "2026-12-29, committed before any of these forks ran"
+   "declared": "2026-12-29, committed before any of these forks ran",
+   "amendment_2026-12-30": "Wave 1 (2026-12-29): R@61K and R@89K failed the cold-cache check: all forks share the source session's prompt-cache prefix, and a sibling N checkpoint 61.6 min before R's comeback kept it warm. Those R runs are not used as R comeback measurements (their post-break work is still valid); N@61K x2 and N@89K x1 passed. Re-run, declared before running: all N forks first (N@89K x1 more, N@193K x2, N@224K x2, launched together), and the 4 R forks launched at the same time with staggered breaks BREAK_SECONDS 90/180/270/360 min for 61K/89K/193K/224K, so each R comes back >= ~60 min after any other call on the shared prefix (break length beyond the 1h TTL does not change R's cost). Audit: R must pass the cold-cache check. Predictions unchanged."
   }
  ],
  "quality_metrics": {

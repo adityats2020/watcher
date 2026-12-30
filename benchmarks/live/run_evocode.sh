@@ -66,7 +66,7 @@ TIMEOUT=()
 case "$ARM" in  # the break happens inside one agent phase (task limit 1800s); same limit for all three arms
   resume_break|newsession_note|newsession_nonote|fork_R|fork_N|fork_N0)
     export BREAK_AT="${BREAK_AT:-120000}" BREAK_SECONDS="${BREAK_SECONDS:-3720}"
-    TIMEOUT=(--agent-timeout-multiplier 3.5) ;;
+    TIMEOUT=(--agent-timeout-multiplier "${TIMEOUT_MULT:-3.5}") ;;  # longer breaks (staggered fork_R) need more
 esac
 export PYTHONPATH="$REPO/benchmarks/live/harbor_agent${PYTHONPATH:+:$PYTHONPATH}"
 case "$ARM" in

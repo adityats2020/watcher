@@ -296,6 +296,22 @@
    "pass_rule": "audit_target2.py ALL PASS per fork (fork mode); predictions above checked per size; misses reported as misses, no re-tuning.",
    "opus_followup": "planned after the Sonnet forks: Opus forks from the same source at one size, R x1 + N x1-2; R comeback predicted = re-write x $7.80/MTok; Opus N's checkpoint cannot be warm (different model) so its cache writes are repriced at the read price (disclosed).",
    "declared": "2026-12-26, committed before the source run started"
+  },
+  {
+   "cell": "FORK design, more sizes, d12_w1 (Sonnet 5.5): same source run as the 160K/278K forks (fork_source-claude-sonnet-5-5-d12_w1_autom-20261226-163518); new break points 61K (restore round-1, break before round 2), 89K (round-2 -> 3), 193K (round-4 -> 5), 224K (round-5 -> 6)",
+   "run": "forks: RESTORE_FROM=<source>/steps/round-(k-1)/agent BREAK_ROUND=k SOURCE_STOP_AFTER=k; per size R x1, N x2; 62-min break; binary ff64b696; harness unchanged since da30689. Wave 1 = 61K + 89K, wave 2 = 193K + 224K (after a usage check).",
+   "cold_source_cache": "the source ran on 2026-12-26, so N's checkpoint call re-writes the restored context instead of reading it from a warm cache. That re-write (first checkpoint call, up to the break context) is re-priced at the read price: audit_target2.py --cold-checkpoint. Raw costs are kept in the audit output. R is unaffected (its first post-break call re-writes the context in any case).",
+   "metric": "cost of coming back (plot_comeback_cost.py split), as for the 160K/278K forks.",
+   "predicted": {
+    "R_comeback_usd": "(0.90-1.01) x context x $3.90/MTok: $0.21-0.24 at 61K, $0.31-0.35 at 89K, $0.68-0.76 at 193K, $0.79-0.88 at 224K",
+    "N_comeback_usd": "flat: mean of the 2 repeats per size within $0.20-0.57 (range of the 6 earlier fork N runs, mean $0.37)",
+    "direction": "resume cheaper than the note at 61K (saving < 0); note cheaper at 193K and 224K (saving > 0); 89K near break-even (|saving| <= 0.35)",
+    "saving_of_comeback": "(R - N)/R in 0.25-0.70 at 193K and 0.35-0.75 at 224K",
+    "break_even": "the break-even context from the 6 sizes (R line vs mean N) falls in 80-120K",
+    "quality": "N's new-case pass rate (first test) >= R's minus 2 points at each size"
+   },
+   "pass_rule": "audit_target2.py --cold-checkpoint ALL PASS per fork; predictions checked per size; misses reported as misses, no re-tuning.",
+   "declared": "2026-12-29, committed before any of these forks ran"
   }
  ],
  "quality_metrics": {

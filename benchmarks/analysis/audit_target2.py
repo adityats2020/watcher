@@ -108,19 +108,47 @@ def load(job: str, p: dict) -> dict:
             "rounds": rounds, "brk": brk}
 
 
+def checkpoint_calls(run: dict, arm: str) -> list[dict]:
+    """N's checkpoint: calls in the old session right after the break is logged (before the wait)."""
+    b, calls = run["brk"], sorted(run["calls"].values(), key=lambda c: c["t"])
+    if arm != "N" or not b or not b["end"]:
+        return []
+    old = {c["session"] for c in calls if c["t"] <= b["start"]} | {c["session"] for c in run.get("restored", {}).values()}
+    if run.get("restore_time"):  # fork mode: the restored source session counts as the old session
+        old |= {c["session"] for c in calls if c["t"] < run["restore_time"]}
+    return [c for c in calls if b["start"] < c["t"] < b["end"] and c["session"] in old and c["t"] - b["start"] < 300]
+
+
+def reprice_cold_checkpoint(run: dict, p: dict) -> float:
+    """Fork mode with a cold source cache: N's checkpoint call re-writes the restored context, which a user
+    checkpointing before leaving would have read from a warm cache. Re-price those writes (up to the break
+    context, first checkpoint call only) at the read price. Returns the amount removed (US$). Disclosed."""
+    ck = checkpoint_calls(run, "N")
+    if not ck:
+        return 0.0
+    c = ck[0]
+    w = min(c["usage"].get("cache_creation_input_tokens", 0), run["brk"]["context"])
+    cut = w * (p["w1h"] - p["read"]) / 1e6
+    c["cost_raw"] = c["cost"]
+    c["cost"] -= cut
+    c["repriced_tokens"] = w
+    return cut
+
+
 def check_break(run: dict, arm: str, warm: bool = False) -> list[str]:
     b, calls = run["brk"], sorted(run["calls"].values(), key=lambda c: c["t"])
     if not b or not b["end"]:
         return ["FAIL no completed break (break_end missing)"]
     out = []
     inside = [c for c in calls if b["start"] < c["t"] < b["end"]]
-    old = {c["session"] for c in calls if c["t"] <= b["start"]}
     # N writes its checkpoint right after the break is logged, in the old session, while the cache is warm.
-    ckpt = [c for c in inside if arm == "N" and c["session"] in old and c["t"] - b["start"] < 300]
+    ckpt = checkpoint_calls(run, arm)
     if ckpt:
         reads = min(c["usage"].get("cache_read_input_tokens", 0) for c in ckpt)
         out.append(f"INFO checkpoint: {len(ckpt)} calls, ${sum(c['cost'] for c in ckpt):.4f}, "
-                   f"old session, cache warm (min read {reads:,})")
+                   f"old session, min cache read {reads:,}"
+                   + (f"; cold source cache: {ckpt[0]['repriced_tokens']:,} writes re-priced at the read price "
+                      f"(-${ckpt[0]['cost_raw'] - ckpt[0]['cost']:.4f})" if "cost_raw" in ckpt[0] else ""))
     inside = [c for c in inside if c not in ckpt]
     out.append(("PASS" if not inside else "FAIL") + f" no other model calls during the break ({len(inside)} found)")
     # restored source calls (fork mode, sessions this fork never continued) still mark when work last happened
@@ -172,12 +200,16 @@ def main():
     ap.add_argument("--warm", action="store_true",
                     help="warm-cache control (break shorter than the cache TTL): R must read, not re-write, its context")
     ap.add_argument("--json", help="append one JSON line with the per-arm window results to this file")
+    ap.add_argument("--cold-checkpoint", action="store_true",
+                    help="fork mode with a cold source cache: re-price N's checkpoint re-write at the read price")
     a = ap.parse_args()
     arms = ["R", "N", "N0"][: len(a.jobs)]
     runs = {arm: load(j, PRICES[a.prices]) for arm, j in zip(arms, a.jobs)}
+    cut = reprice_cold_checkpoint(runs["N"], PRICES[a.prices]) if a.cold_checkpoint and "N" in runs else 0.0
     ok = True
     for arm, run in runs.items():
-        total, rep = sum(c["cost"] for c in run["calls"].values()), sum(run["reported"].values())
+        total = sum(c.get("cost_raw", c["cost"]) for c in run["calls"].values())
+        rep = sum(run["reported"].values())
         print(f"\n[{arm}] {run['name']}")
         lines = [("PASS" if abs(total - rep) <= 0.01 * rep else "FAIL")
                  + f" priced from tokens ${total:.4f} vs Claude Code's total_cost_usd ${rep:.4f}"]
@@ -202,6 +234,7 @@ def main():
     print("\nALL CHECKS PASS" if ok else "\nSOME CHECKS FAILED")
     if a.json:
         rec = {"cell": a.cell, "prices": a.prices, "warm_control": a.warm, "checks_pass": ok, "from_round": k,
+               **({"cold_checkpoint_repriced_usd": round(cut, 4)} if a.cold_checkpoint else {}),
                "arms": {arm: {"job": runs[arm]["name"],
                               "break_context": runs[arm]["brk"]["context"] if runs[arm]["brk"] else None,
                               **{key: (round(v, 4) if isinstance(v, float) else v) for key, v in rows[arm].items()}}

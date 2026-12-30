@@ -25,7 +25,7 @@ ROOT = HERE.parents[1]
 RESULTS = ROOT / "benchmarks" / "results"
 CHARTS = ROOT / "docs" / "charts"
 sys.path.insert(0, str(HERE))
-from audit_target2 import PRICES, load  # noqa: E402
+from audit_target2 import PRICES, load, reprice_cold_checkpoint  # noqa: E402
 
 WRITE_MINUS_READ = (4.00 - 0.10) / 1e6
 
@@ -35,15 +35,17 @@ TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 
 
 def split(cell: dict, runs: Path) -> dict:
-    p = PRICES["sonnet"]
+    p = PRICES[cell.get("prices", "sonnet")]
     R = load(str(runs / cell["arms"]["R"]["job"]), p)
     N = load(str(runs / cell["arms"]["N"]["job"]), p)
+    if "cold_checkpoint_repriced_usd" in cell:  # fork from a cold source: N's checkpoint re-write priced as a read
+        reprice_cold_checkpoint(N, p)
     kR, kN = R["brk"]["round"], N["brk"]["round"]
     r_post = sorted((c for c in R["calls"].values() if c["round"] >= kR), key=lambda c: c["t"])
     n_post = [c for c in N["calls"].values() if c["round"] >= kN]
     rewrite = r_post[0]["usage"].get("cache_creation_input_tokens", 0)
     r_cost = sum(c["cost"] for c in r_post)
-    r_back = rewrite * WRITE_MINUS_READ
+    r_back = rewrite * (p["w1h"] - p["read"]) / 1e6
     work = r_cost - r_back
     n_cost = sum(c["cost"] for c in n_post)
     return {
@@ -54,6 +56,8 @@ def split(cell: dict, runs: Path) -> dict:
         "R_after_break": round(r_cost, 4), "N_after_break": round(n_cost, 4),
         "work": round(work, 4), "R_comeback": round(r_back, 4), "N_comeback": round(n_cost - work, 4),
         "R_rewrite_tokens": rewrite,
+        "prices": cell.get("prices", "sonnet"),
+        "cold_checkpoint": "cold_checkpoint_repriced_usd" in cell,
         "repeated": "fork@" in cell["cell"],  # fork design: shared run, identical break point, N repeated x3
     }
 

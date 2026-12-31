@@ -351,7 +351,7 @@ Found by an independent review of the runs (four separate reviewers; all numbers
 | Other tools (agy, Codex, Gemini CLI, Copilot CLI) | The large-saving case applies mainly to tools without idle compaction | not started; model predictions only |
 | 30-minute warm-cache control (~123K) | Shows the reset *loses* while the cache is warm (predicted N/R 1.41) | **done**: N/R 1.12 (direction confirmed; size outside the ±0.15 band) |
 | At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | **partly replaced** by the repeated design (§3.1), which measures the noise directly. Earlier status: Qualifier runs on the 3 largest unmeasured multi-round tasks: none reaches 170K+ (only d12_w1 does), so the 170K+ points stay at 1–2 tasks on EvoCode. ~95K: d9_w11 done (0.58); d10_w4_not_1234 (pred. 0.83) and d8_w5 (pred. 0.88) pre-registered (757d68a), not run yet |
-| Trimmed raw logs + exact binary | So others can re-check every number without re-running | **prepared, upload pending**: release `bench-target2-v1` (§6). The audit gives identical output on the trimmed logs for all 8 single-run cells; the repeated-design runs are not packaged yet |
+| Trimmed raw logs + exact binary | So others can re-check every number without re-running | **prepared, upload pending**: release `bench-target2-v1` (§6), 58 runs. The audit gives identical output on the trimmed logs for every cell, single-run and repeated design |
 
 All runs so far use one model (Sonnet 5.5) and one tool (Claude Code). Results for other tools are model
 predictions only.
@@ -361,8 +361,10 @@ predictions only.
 ### Re-check the numbers without re-running (no model calls, no Docker)
 
 The GitHub release [`bench-target2-v1`](https://github.com/adityats2020/watcher/releases/tag/bench-target2-v1)
-holds one `.tar.gz` per run (31 runs: the 8 cells, the qualifier and did-not-qualify runs, and the
-no-break pilot) plus `SHA256SUMS`, and the exact Watcher binary the runs used.
+holds one `.tar.gz` per run (58 runs: the single-run cells, the qualifier and did-not-qualify runs, the
+no-break pilot, and the repeated design: the shared source run, every resume and note fork, and the two
+first-attempt resume runs that failed the cold-cache check) plus `SHA256SUMS`, and the exact Watcher binary the
+runs used.
 
 - **Trimmed logs** (`benchmarks/analysis/package_runs.py`): per round, the grader's `reward.txt` and
   `test-stdout.txt`, Claude Code's stream output (`claude-code*.txt`, with `total_cost_usd`), the break log, the

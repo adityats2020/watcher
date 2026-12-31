@@ -30,7 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE.parent / "results" / "tier2_target2_claude.jsonl"
 RUNS = HERE.parent / "datasets" / "evocode-runs"
-AGENT_FILES = ["break.txt", "session-resume.txt", "reaped.txt", "snapshot.time", "usage-limit.txt",
+AGENT_FILES = ["break.txt", "restore.txt", "fork.txt", "session-resume.txt", "reaped.txt", "snapshot.time", "usage-limit.txt",
                "watcher-topic.md", "watcher-setup.txt"]
 SECRET = re.compile(r"sk-ant-[A-Za-z0-9_-]{8,}|CLAUDE_CODE_OAUTH_TOKEN=\S+")
 

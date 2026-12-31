@@ -352,7 +352,8 @@
     "break_even": "~70K at the 14-run mean note cost $0.27: missed (predicted 80-120K)",
     "quality": "all arms passed every test of the post-break round at all 4 sizes: met",
     "harness_issues": "wave 1 R@61K/89K invalid (shared cache prefix kept warm by a sibling N checkpoint 61.6 min earlier); N@89K #2 of wave 1 lost to standby; wave 2 failed in agent setup ($0); wave 3 broken by MSYS_NO_PATHCONV in my launcher ($0); wave 4 clean"
-   }
+   },
+   "amendment_2026-12-30b": "Declared before running: a second resume (fork_R) run at each of 61K/89K/193K/224K, because one resume run per size leaves the resume arm's post-break work unrepeated (at 224K the single R made 17 calls after its re-write, reading 4.4M tokens; at 193K only 9). Done at ALL four sizes, not only the one that stood out. Same setup as the wave-4 R runs (staggered breaks 90/180/270/360 min, nothing else running on this source, SETUP_MULT=6). Rule: per size, R work and R comeback = mean of the 2 R runs; note comeback = N post - mean R work; whole-round N/R uses the mean R post-break cost; both R runs reported individually. Each R must pass the audit's cold-cache check, otherwise it is dropped and reported as dropped. No prediction changes."
   }
  ],
  "quality_metrics": {

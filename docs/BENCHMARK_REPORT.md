@@ -361,10 +361,10 @@ predictions only.
 ### Re-check the numbers without re-running (no model calls, no Docker)
 
 The GitHub release [`bench-target2-v1`](https://github.com/adityats2020/watcher/releases/tag/bench-target2-v1)
-holds one `.tar.gz` per run (58 runs: the single-run cells, the qualifier and did-not-qualify runs, the
+holds one file, `bench-target2-v1.zip`, with one `.tar.gz` per run in `runs/` (58 runs: the single-run cells, the qualifier and did-not-qualify runs, the
 no-break pilot, and the repeated design: the shared source run, every resume and note fork, and the two
 first-attempt resume runs that failed the cold-cache check) plus `SHA256SUMS`, and the exact Watcher binary the
-runs used.
+runs used (`watcher-linux-amd64.gz`).
 
 - **Trimmed logs** (`benchmarks/analysis/package_runs.py`): per round, the grader's `reward.txt` and
   `test-stdout.txt`, Claude Code's stream output (`claude-code*.txt`, with `total_cost_usd`), the break log, the

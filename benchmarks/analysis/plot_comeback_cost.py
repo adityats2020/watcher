@@ -12,7 +12,7 @@ Writes benchmarks/results/comeback_cost.json, docs/charts/comeback_cost.{png,svg
 The split assumes R and N do the same work after the break; cells where the arms broke at different rounds
 (or very different contexts) are flagged and drawn hollow.
 
-  python benchmarks/analysis/plot_comeback_cost.py [--runs DIR]   # needs the run logs (release bench-target2-v1)
+  python benchmarks/analysis/plot_comeback_cost.py [--runs DIR]   # needs the run logs (GitHub release v0.2.0)
   python benchmarks/analysis/plot_comeback_cost.py --from-json     # re-plot from the saved JSON only
 """
 import argparse

@@ -56,6 +56,7 @@ def split(cell: dict, runs: Path) -> dict:
         "R_after_break": round(r_cost, 4), "N_after_break": round(n_cost, 4),
         "work": round(work, 4), "R_comeback": round(r_back, 4), "N_comeback": round(n_cost - work, 4),
         "R_rewrite_tokens": rewrite,
+        "R_job": cell["arms"]["R"]["job"], "N_job": cell["arms"]["N"]["job"],
         "prices": cell.get("prices", "sonnet"),
         "cold_checkpoint": "cold_checkpoint_repriced_usd" in cell,
         "repeated": "fork@" in cell["cell"],  # fork design: shared run, identical break point, N repeated x3
@@ -63,14 +64,22 @@ def split(cell: dict, runs: Path) -> dict:
 
 
 def fork_groups(rows):
-    """Fork-design rows grouped by break context: one R, several N repeats."""
+    """Fork-design rows grouped by break context. A size can have several resume runs (R) and several note runs
+    (N): R's comeback, work and post-break cost are the mean over its distinct R runs (pre-registered c56663a);
+    each distinct N run's comeback = its post-break cost minus that mean work."""
     g = {}
     for r in rows:
         if r.get("repeated"):
             g.setdefault(r["ctx_R"], []).append(r)
-    return [{"ctx": k, "R": v[0]["R_comeback"], "N": [x["N_comeback"] for x in v],
-             "R_after": v[0]["R_after_break"], "N_after": [x["N_after_break"] for x in v], "work": v[0]["work"]}
-            for k, v in sorted(g.items())]
+    out = []
+    for k, v in sorted(g.items()):
+        rs = list({x.get("R_job", id(x)): x for x in v}.values())
+        ns = list({x.get("N_job", id(x)): x for x in v}.values())
+        mean = lambda key: sum(x[key] for x in rs) / len(rs)
+        work = mean("work")
+        out.append({"ctx": k, "R": mean("R_comeback"), "R_runs": len(rs), "work": work, "R_after": mean("R_after_break"),
+                    "N": [x["N_after_break"] - work for x in ns], "N_after": [x["N_after_break"] for x in ns]})
+    return out
 
 
 def note_level(rows):
@@ -173,7 +182,7 @@ def plot_saving(rows: list[dict], n_back: float):
         ax.errorbar([g["work"]], [m], yerr=[[m - min(ys)], [max(ys) - m]], fmt="none", ecolor=TEXT, elinewidth=1.6,
                     capsize=4, zorder=3)
         ax.scatter([g["work"]], [m], s=60, zorder=4, color=TEXT, edgecolor="white", linewidth=1.5)
-        ax.annotate(f"{g['ctx'] // 1000}K (x3)", (g["work"], m), xytext=(7, 4), textcoords="offset points",
+        ax.annotate(f"{g['ctx'] // 1000}K (x{len(g['N'])})", (g["work"], m), xytext=(7, 4), textcoords="offset points",
                     fontsize=8, color=TEXT)
     ax.set_xlim(0, 3.25)
     ax.set_ylim(0, 100)
@@ -268,8 +277,8 @@ def plot_headline(rows: list[dict]):
                     elinewidth=1.2, capsize=3, alpha=0.7, zorder=3)
         ax.scatter([x], [m], s=70, color=ORANGE, edgecolor="white", linewidth=1.8, zorder=4)
         r_ = g["R"]
-        ax.annotate(f"{(r_ - m) / r_ * 100:.0f}%", (x, (r_ + m) / 2), xytext=(4, 0), textcoords="offset points",
-                    ha="left", va="center", fontsize=8.5, color=TEXT)
+        ax.annotate(f"{(r_ - m) / r_ * 100:.0f}%", (x, (r_ + m) / 2), xytext=(-4, 0), textcoords="offset points",
+                    ha="right", va="center", fontsize=8.5, color=TEXT)
         ax.plot([x, x], [m, r_], color=TEXT2, linewidth=1, linestyle=":", zorder=3)
     ax.text(300, 300 * 1000 * WRITE_MINUS_READ + 0.06, "Resume", color=BLUE, fontsize=11, fontweight="bold", ha="right")
     ax.text(316, med - 0.03, f"Note + new session:\n~\\${med:.2f} average", color=ORANGE, fontsize=10,
@@ -285,7 +294,7 @@ def plot_headline(rows: list[dict]):
                  color=TEXT, fontweight="bold")
     ax.set_title(f"Claude Code + Sonnet 5.5, real 62-minute break. Blue dots: resume, measured at {len(seen)} sizes. "
                  "Orange dots: note,\naverage of 2-3 runs at the same stopping point (bar = range). % = share of "
-                 "the comeback cost saved.\nThe coding work after you return costs the same either way and is left out.", loc="left", fontsize=7.5, color=TEXT2)
+                 "the comeback cost saved.\nNote cost = its cost after the pause minus resume's work; biased low where resume made many calls (224K). See report 3.1.", loc="left", fontsize=7.5, color=TEXT2)
     fig.tight_layout()
     for ext in ("png", "svg"):
         fig.savefig(CHARTS / f"comeback_headline.{ext}", facecolor="white")

@@ -8,10 +8,12 @@
 
 **In one paragraph.** When you come back to a Claude Code session after more than an hour, the prompt cache
 has expired and `--resume` pays to rebuild it: about **$0.39 per 100K tokens of context** (Sonnet 5.5). Writing
-a short note before you leave and starting a new session from it costs about **$0.27 per return on average,
-with no clear trend by size** (range $0.07–0.57 over 14 runs at 6 sizes). So the note pays off once the
-session is bigger than roughly **60–70K tokens**, and the saving grows with size: from about 17% of the cost
-of coming back at 62K to 40–90% at 160–280K. The new sessions did as well as resuming on the benchmark's tests. Starting fresh **without** a note is risky: in 2
+a short note before you leave and starting a new session from it costs an amount that **does not grow with
+the session** (about $0.28 on average, $0.07–0.57 over 14 runs). Over the whole stretch after the pause (coming back
+plus the work that follows), the note arm cost **0.90–0.94× resume at 62–89K, 0.81× at 160K and about 0.6× from
+194K to 278K**. So the note pays off once the session is bigger than roughly **70–100K tokens**, and more the
+bigger it is; part of the saving at large sizes comes after the return, because the new session's calls each read
+a smaller context. The new sessions did as well as resuming on the benchmark's tests. Starting fresh **without** a note is risky: in 2
 of 3 tasks the new session lost track of how the project was built. These are approximate figures from one
 model, one tool and one benchmark.
 
@@ -116,38 +118,46 @@ One shared run, paused at 6 points. Each pause point gets one resume run and 2�
 the same snapshot, so every arm starts from exactly the same state. Predictions were committed to git before
 each batch (a279c63 for 160K/278K; c38aefb, amended in ca6e3dc before the re-run, for the other four).
 
-| Context at the pause | Resume: cost of coming back | Note: cost of coming back (each run) | Saved on coming back | Tests passed after the pause (R / each N) |
+| Context at the pause | **Note ÷ resume, whole round after the pause** (each note run) | Resume: cost of coming back (runs) | Note: cost of coming back, split (each run) | Tests after the pause (R / each N) |
 | :---: | :---: | :---: | :---: | :---: |
-| 61,841 tokens | $0.21 | **$0.17** (0.17 / 0.18) | ~17% | 75/75 / 75/75 ×2 |
-| 89,473 tokens | $0.35 | **$0.20** (0.18 / 0.22) | ~44% | 178/178 / 178/178 ×2 |
-| 160,260 tokens | $0.60 | **$0.36** (0.20 / 0.37 / 0.52) | ~40% | 102/103 new / 102/103 ×3 |
-| 193,565 tokens | $0.74 | **$0.30** (0.24 / 0.37) | ~59% | 99/99 / 99/99 ×2 |
-| 224,215 tokens | $0.88 | **$0.11** (0.07 / 0.15) | ~87% | 70/70 / 70/70 ×2 |
-| 278,041 tokens | $1.10 | **$0.39** (0.25 / 0.34 / 0.57) | ~65% | 111/111 new / 111/111 ×3 |
+| 61,841 tokens | **0.90** (0.89 / 0.90) | $0.21 (×2) | $0.15 (0.15 / 0.15) | 75/75 all runs |
+| 89,473 tokens | **0.94** (0.93 / 0.96) | $0.35 (×2) | $0.27 (0.25 / 0.29) | 178/178 all runs |
+| 160,260 tokens | **0.81** (0.67 / 0.81 / 0.94) | $0.60 (×1) | $0.36 (0.20 / 0.37 / 0.52) | 102/103 new, all runs |
+| 193,565 tokens | **0.64** (0.59 / 0.69) | $0.74 (×2) | $0.30 (0.24 / 0.37) | 99/99 all runs |
+| 224,215 tokens | **0.60** (0.58 / 0.62) | $0.88 (×2) | $0.11 ¹ (0.07 / 0.15) | 70/70 all runs |
+| 278,041 tokens | **0.61** (0.54 / 0.59 / 0.71) | $1.10 (×1) | $0.39 (0.25 / 0.34 / 0.57) | 111/111 new, all runs |
+
+¹ *High end of the split, and biased low.* The split counts the resume arm's spending after its re-write as work
+both arms share. But each of resume's later calls reads the whole large context: at 224K its 17 calls read 4.4M
+tokens ($0.44), against $0.17–0.20 for the note's smaller new session. That difference lands in the note's column,
+so the note's comeback cost is biased low wherever resume makes many calls after the pause. The whole-round ratio
+needs no such assumption. The 17 calls are not a fluke: two resume runs from the same snapshot made 17 calls each
+($1.895 / $1.892).
 
 ![Coming back after an hour: resume vs note](charts/comeback_headline.png)
 
 *Blue dots: resume at every session size we ran (its cost is the cache re-write, reliable in every run). Orange
-dots: the note's average at each of the 6 pause points (bar = range of the runs). The earlier single runs are left
+dots: the note's average at each of the 6 pause points from the split (bar = range of the runs; biased low where
+resume made many calls after the pause, see ¹). The earlier single runs are left
 out here (see §3.2–3.3). Script: `benchmarks/analysis/plot_comeback_cost.py`.*
 
 - **Resume's cost of coming back is predictable:** in every clean run it re-wrote 86–101% of the context (the
   rest is the tool's system prompt, which stays cached), about $0.39 per 100K tokens.
-- **The note's cost of coming back has no clear trend with size:** averages per size from $0.11 to $0.39, all 14
-  runs between $0.07 and $0.57, overall average $0.27. Runs at the same point vary by up to ±$0.18, which is why the
+- **Resume runs repeat closely:** a second resume run at 62/89/194/224K (pre-registered, c56663a) cost $0.645 vs
+  $0.586, $1.445 vs $1.586, $1.223 vs $1.222 and $1.892 vs $1.895 after the pause. The resume numbers above are
+  the mean of the two.
+- **The note's cost of coming back does not grow with size:** split averages per size from $0.11 to $0.39, all 14
+  runs between $0.07 and $0.57, overall $0.28. Runs at the same point vary by up to ±$0.18, which is why the
   earlier single runs (§3.2) jumped around.
-- **The two lines cross at roughly 70K tokens** (at the average note cost). At 62K the note was still slightly
-  cheaper (17%), but that is within the run-to-run noise: treat ~60–70K as "about even". Above ~90K the note saved
-  40–90% of the cost of coming back at every size measured.
+- **Break-even is roughly 70–100K tokens.** At the split's average note cost the two lines cross near 70K, but
+  that average is biased low (¹). On the whole-round ratio the note is only slightly cheaper at 62–89K
+  (0.90–0.94) and clearly cheaper from 160K up (0.81, then about 0.6).
 - **Quality was the same:** at every pause point, every arm passed every test of the round after the pause
   (one test failed in all arms alike at 160K).
-- **How "cost of coming back" is split:** resume = the first call's cache re-write (above the read price); note =
-  the note arm's whole cost after the pause minus the resume arm's work after its re-write. The work estimate
-  comes from one resume run per size, so its own noise (about ±$0.07 between two resume runs at 62K) goes into the
-  note numbers.
-- **As a share of the whole cost after the pause**, the saving also depends on how much work is left, since
-  both arms pay for that work. In this design each arm did one round after the pause: note/resume 0.94 at 62K,
-  0.90 at 89K, 0.81 at 160K, 0.64 at 194K, 0.60 at 224K, 0.61 at 278K. The second chart shows the general relationship.
+- **How the split works:** resume = the first call's cache re-write (above the read price); note = the note arm's
+  whole cost after the pause minus the resume arm's work after its re-write (mean of the resume runs).
+- **The whole-round ratio depends on how much work is left**, since both arms pay for that work. In this design
+  each arm did one round after the pause. The second chart shows the general relationship.
 
 ![Saving vs work left](charts/saving_vs_work.png)
 
@@ -175,20 +185,20 @@ out here (see §3.2–3.3). Script: `benchmarks/analysis/plot_comeback_cost.py`.
 | Saving on coming back ≥ 60% at ~168K, ≥ 75% at ~294K | ~40%, ~65% | **missed** |
 | Note's new-test pass rate within 2 points of resume | identical | met |
 
-**Prediction check, second batch (c38aefb):**
+**Prediction check, second batch (c38aefb; resume = mean of 2 runs, c56663a):**
 
 | Prediction | Measured | |
 | :--- | :--- | :--- |
-| Resume comeback $0.21–0.24 / $0.31–0.35 / $0.68–0.76 / $0.79–0.88 at 62/89/194/224K | $0.21 / $0.35 / $0.74 / $0.88 | met at 194K and 224K; just outside at 62K (−$0.002) and 89K (+$0.004) |
-| Note's comeback: mean per size within $0.20–0.57 | $0.17 / $0.20 / $0.30 / $0.11 | met at 89K and 194K; **missed** at 62K and 224K (lower) |
-| Resume cheaper at 62K; note cheaper at 194K and 224K; 89K about even | note 17% cheaper at 62K; 44% at 89K; cheaper at 194K/224K | **missed** at 62K and 89K (note did better) |
-| Saving 25–70% at 194K, 35–75% at 224K | 59%, 87% | met at 194K; **missed** at 224K (higher) |
-| Break-even between 80K and 120K | ~70K | **missed** (lower) |
+| Resume comeback $0.21–0.24 / $0.31–0.35 / $0.68–0.76 / $0.79–0.88 at 62/89/194/224K | $0.21 / $0.35 / $0.74 / $0.88 | met at 62K, 194K, 224K; just outside at 89K (+$0.004) |
+| Note's comeback (split): mean per size within $0.20–0.57 | $0.15 / $0.27 / $0.30 / $0.11 | met at 89K and 194K; **missed** at 62K and 224K (lower) |
+| Resume cheaper at 62K; 89K about even (saving within ±35%); note cheaper at 194K and 224K | split: note 30% cheaper at 62K, 24% at 89K, cheaper at 194K/224K; whole round 0.90 / 0.94 / 0.64 / 0.60 | **missed** at 62K (note slightly better); met at 89K, 194K, 224K |
+| Saving 25–70% at 194K, 35–75% at 224K | 59%, 87% | met at 194K; **missed** at 224K (higher; biased by the split, ¹) |
+| Break-even between 80K and 120K | ~70K from the split's average; whole-round ratio near even up to 89K | **missed** on the split (lower); consistent with the whole-round ratio |
 | Tests within 2 points of resume | identical | met |
 
 The first batch's note level came from the median of earlier single runs, which turned out to be low; the second
-batch's came from the first batch, which turned out to be high. With 14 runs the note's cost is best read as
-"about $0.27, give or take $0.20", and the break-even as roughly 60–70K.
+batch's came from the first batch, which turned out to be high. With 14 runs the note's cost of coming back is best
+read as "about $0.28, give or take $0.20", and the break-even as roughly 70–100K once the split's bias is allowed for.
 
 ### 3.2 Earlier single runs (one run per arm)
 
@@ -309,13 +319,13 @@ Found by an independent review of the runs (four separate reviewers; all numbers
 
 ## 4. What this means so far (provisional)
 
-- **The simple rule.** After more than an hour away from a session bigger than ~70K tokens, don't `--resume`.
+- **The simple rule.** After more than an hour away from a session bigger than ~100K tokens, don't `--resume`.
   Have the agent write a short note before you leave (decisions, files, what is done, what is next), then start a
-  new session from it. In our runs that saved 40–60% of the cost of coming back at 90–200K and 65–90% at
-  220–280K, with the same results. Below ~60–70K it's about even.
+  new session from it. In our runs the note arm cost about 0.8× resume at 160K and about 0.6× at 194–278K over the
+  work that followed, with the same test results. Below ~100K the difference is small (0.90–0.94 at 62–89K).
 - **Why.** Resume pays to rebuild the whole conversation, which grows with its size (about $0.39 per 100K tokens
-  on Sonnet 5.5). A new session from a note pays an amount that doesn't grow with size to get its bearings
-  (about $0.27 on average, $0.07–0.57 per run).
+  on Sonnet 5.5), and every later call keeps reading that large context. A new session from a note pays an amount
+  that doesn't grow with size to get its bearings, then works in a smaller context.
 - **Don't start fresh without a note** unless the requirements are fully written down in the repo. In 2 of 3
   exploratory tasks, the new session lost track of how the project was built.
 - **Inside the cache lifetime (under an hour), don't reset:** resume is cheaper (warm control: the note arm cost

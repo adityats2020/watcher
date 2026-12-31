@@ -354,6 +354,19 @@
     "harness_issues": "wave 1 R@61K/89K invalid (shared cache prefix kept warm by a sibling N checkpoint 61.6 min earlier); N@89K #2 of wave 1 lost to standby; wave 2 failed in agent setup ($0); wave 3 broken by MSYS_NO_PATHCONV in my launcher ($0); wave 4 clean"
    },
    "amendment_2026-12-30b": "Declared before running: a second resume (fork_R) run at each of 61K/89K/193K/224K, because one resume run per size leaves the resume arm's post-break work unrepeated (at 224K the single R made 17 calls after its re-write, reading 4.4M tokens; at 193K only 9). Done at ALL four sizes, not only the one that stood out. Same setup as the wave-4 R runs (staggered breaks 90/180/270/360 min, nothing else running on this source, SETUP_MULT=6). Rule: per size, R work and R comeback = mean of the 2 R runs; note comeback = N post - mean R work; whole-round N/R uses the mean R post-break cost; both R runs reported individually. Each R must pass the audit's cold-cache check, otherwise it is dropped and reported as dropped. No prediction changes."
+  },
+  {
+   "cell": "OPUS check, d12_w1 fork@160K (claude-opus-5-5): restore the Sonnet source run (fork_source-claude-sonnet-5-5-d12_w1_autom-20261226-163518) at round-3, break before round 4; R x1 + N x1",
+   "run": "N first (SETUP_MULT=6, 62-min break); R launched only after N has logged its break (= checkpoint sent), BREAK_SECONDS=5400, so R comes back > 60 min after any call on the shared Opus cache prefix. Model arg claude-opus-5-5 for both. Binary ff64b696; harness as for the Sonnet forks.",
+   "notes": "The source session ran on Sonnet, so Opus's cache is empty: N's checkpoint re-writes the restored context; priced at the read price with audit_target2.py --prices opus --cold-checkpoint (as for the Sonnet second batch). R's first post-break call re-writes the context in either case. Opus prices are exactly 2x Sonnet on every token type, so for an identical trace every ratio would match Sonnet; any difference comes from Opus's own behaviour (calls, output, re-orientation).",
+   "predicted": {
+    "R_comeback_usd": "(0.90-1.00) x 160,260 x $7.80/MTok = $1.13-1.25",
+    "N_comeback_usd": "2x the Sonnet note range: $0.14-1.14 (Sonnet 14 runs $0.07-0.57, mean $0.28)",
+    "whole_round_N_over_R": "0.67-0.94 (Sonnet range at 160K: 0.67 / 0.81 / 0.94)",
+    "quality": "N passes the round-4 tests within 2 points of R"
+   },
+   "pass_rule": "audit ALL PASS for both arms (R cold-cache check included); predictions checked; one pair is a consistency check, not a measurement of Opus's noise.",
+   "declared": "2026-12-31, committed before the runs"
   }
  ],
  "quality_metrics": {

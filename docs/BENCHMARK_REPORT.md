@@ -1,8 +1,8 @@
 # Coming Back After the Prompt Cache Expires: Resume the Session, or Start Fresh From a Note?
 
-> **Status: work in progress (last updated 2026-12-30).** All results come from real runs and pass an
+> **Status: work in progress (last updated 2026-12-31).** All results come from real runs and pass an
 > independent audit. The main result (§3.1) uses a repeated design: one shared session, every arm paused at
-> exactly the same point, at 6 session sizes, the note arm repeated 2–3 times per size. The earlier single runs (§3.2) are kept with their
+> exactly the same point, at 6 session sizes, the note arm repeated 2–3 times and resume 1–2 times per size. The earlier single runs (§3.2) are kept with their
 > known problems listed (§3.3). Planned tests that are **not done yet** are in §5. Older exploratory results
 > are in §7 and are **not** part of the claim.
 

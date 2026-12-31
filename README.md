@@ -29,14 +29,18 @@ watcher demo
 ```
 
 ### 📊 Measured So Far ([Benchmark Report](docs/BENCHMARK_REPORT.md), work in progress)
-Coming back to a session after the prompt cache expired (real 62-minute break, [EvoCode-Bench](https://arxiv.org/abs/2605.24110), Claude Code + Sonnet 5.5, audited). Same session, both arms paused at the same point, note arm repeated 3×:
+Coming back to a session after the prompt cache expired (real 62-minute break, [EvoCode-Bench](https://arxiv.org/abs/2605.24110), Claude Code + Sonnet 5.5, audited). Same session, both arms paused at the same point, at 6 sizes, note arm repeated 2–3×:
 
-| Context when you come back | `--resume`: cost of coming back | Note + new session: cost of coming back | Saved | New tests passed first time |
+| Context when you come back | `--resume`: cost of coming back | Note + new session: cost of coming back | Saved | Tests after the pause |
 | :---: | :---: | :---: | :---: | :---: |
-| 160K | `$0.60` | **`$0.36`** (runs `$0.20`–`$0.52`) | ~40% | same (102/103) |
-| 278K | `$1.10` | **`$0.39`** (runs `$0.25`–`$0.57`) | ~65% | same (111/111) |
+| 62K | `$0.21` | **`$0.17`** (runs `$0.17`–`$0.18`) | ~17% | same |
+| 89K | `$0.35` | **`$0.20`** (runs `$0.18`–`$0.22`) | ~44% | same |
+| 160K | `$0.60` | **`$0.36`** (runs `$0.20`–`$0.52`) | ~40% | same |
+| 194K | `$0.74` | **`$0.30`** (runs `$0.24`–`$0.37`) | ~59% | same |
+| 224K | `$0.88` | **`$0.11`** (runs `$0.07`–`$0.15`) | ~87% | same |
+| 278K | `$1.10` | **`$0.39`** (runs `$0.25`–`$0.57`) | ~65% | same |
 
-**In short:** `--resume` after an hour costs about **`$0.39` per 100K tokens of context** to rebuild the cache. A note + fresh start costs a roughly **flat `$0.35`–`0.40`**. So it pays off above **~100K tokens** and saves more the bigger the session. Starting fresh **without** a note failed every round after the break in 2 of 3 tasks (it lost track of how the project was built). Under an hour, just resume.
+**In short:** `--resume` after an hour costs about **`$0.39` per 100K tokens of context** to rebuild the cache. A note + fresh start costs about **`$0.27` on average, whatever the size** (`$0.07`–`$0.57` per run). So it pays off above roughly **60–70K tokens** and saves more the bigger the session. Starting fresh **without** a note failed every round after the break in 2 of 3 tasks (it lost track of how the project was built). Under an hour, just resume.
 
 ![Coming back after an hour: resume vs note](docs/charts/comeback_headline.png)
 

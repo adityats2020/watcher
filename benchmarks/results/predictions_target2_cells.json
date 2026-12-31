@@ -312,7 +312,47 @@
    },
    "pass_rule": "audit_target2.py --cold-checkpoint ALL PASS per fork; predictions checked per size; misses reported as misses, no re-tuning.",
    "declared": "2026-12-29, committed before any of these forks ran",
-   "amendment_2026-12-30": "Wave 1 (2026-12-29): R@61K and R@89K failed the cold-cache check: all forks share the source session's prompt-cache prefix, and a sibling N checkpoint 61.6 min before R's comeback kept it warm. Those R runs are not used as R comeback measurements (their post-break work is still valid); N@61K x2 and N@89K x1 passed. Re-run, declared before running: all N forks first (N@89K x1 more, N@193K x2, N@224K x2, launched together), and the 4 R forks launched at the same time with staggered breaks BREAK_SECONDS 90/180/270/360 min for 61K/89K/193K/224K, so each R comes back >= ~60 min after any other call on the shared prefix (break length beyond the 1h TTL does not change R's cost). Audit: R must pass the cold-cache check. Predictions unchanged."
+   "amendment_2026-12-30": "Wave 1 (2026-12-29): R@61K and R@89K failed the cold-cache check: all forks share the source session's prompt-cache prefix, and a sibling N checkpoint 61.6 min before R's comeback kept it warm. Those R runs are not used as R comeback measurements (their post-break work is still valid); N@61K x2 and N@89K x1 passed. Re-run, declared before running: all N forks first (N@89K x1 more, N@193K x2, N@224K x2, launched together), and the 4 R forks launched at the same time with staggered breaks BREAK_SECONDS 90/180/270/360 min for 61K/89K/193K/224K, so each R comes back >= ~60 min after any other call on the shared prefix (break length beyond the 1h TTL does not change R's cost). Audit: R must pass the cold-cache check. Predictions unchanged.",
+   "outcome": {
+    "date": "2026-12-30",
+    "audit": "all 8 N-vs-R comparisons ALL PASS (--cold-checkpoint); clean R runs = fork_R-...-20261230-{120924,121024,121125,121225}",
+    "R_comeback_usd": {
+     "61K": 0.208,
+     "89K": 0.354,
+     "193K": 0.741,
+     "224K": 0.875,
+     "verdict": "met at 193K/224K; just outside at 61K (-0.002) and 89K (+0.004)"
+    },
+    "N_comeback_usd": {
+     "61K": [
+      0.17,
+      0.177
+     ],
+     "89K": [
+      0.18,
+      0.219
+     ],
+     "193K": [
+      0.368,
+      0.238
+     ],
+     "224K": [
+      0.15,
+      0.073
+     ],
+     "verdict": "mean in band at 89K/193K; missed (lower) at 61K and 224K"
+    },
+    "saving_of_comeback": {
+     "61K": 0.17,
+     "89K": 0.44,
+     "193K": 0.59,
+     "224K": 0.87,
+     "verdict": "direction missed at 61K/89K (note did better); 193K met; 224K missed (higher)"
+    },
+    "break_even": "~70K at the 14-run mean note cost $0.27: missed (predicted 80-120K)",
+    "quality": "all arms passed every test of the post-break round at all 4 sizes: met",
+    "harness_issues": "wave 1 R@61K/89K invalid (shared cache prefix kept warm by a sibling N checkpoint 61.6 min earlier); N@89K #2 of wave 1 lost to standby; wave 2 failed in agent setup ($0); wave 3 broken by MSYS_NO_PATHCONV in my launcher ($0); wave 4 clean"
+   }
   }
  ],
  "quality_metrics": {

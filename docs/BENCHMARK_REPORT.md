@@ -1,17 +1,17 @@
 # Coming Back After the Prompt Cache Expires: Resume the Session, or Start Fresh From a Note?
 
-> **Status: work in progress (last updated 2026-12-26).** All results come from real runs and pass an
+> **Status: work in progress (last updated 2026-12-30).** All results come from real runs and pass an
 > independent audit. The main result (§3.1) uses a repeated design: one shared session, every arm paused at
-> exactly the same point, the note arm repeated 3 times. The earlier single runs (§3.2) are kept with their
+> exactly the same point, at 6 session sizes, the note arm repeated 2–3 times per size. The earlier single runs (§3.2) are kept with their
 > known problems listed (§3.3). Planned tests that are **not done yet** are in §5. Older exploratory results
 > are in §7 and are **not** part of the claim.
 
 **In one paragraph.** When you come back to a Claude Code session after more than an hour, the prompt cache
 has expired and `--resume` pays to rebuild it: about **$0.39 per 100K tokens of context** (Sonnet 5.5). Writing
-a short note before you leave and starting a new session from it costs about **$0.35–0.40 per return, whatever
-the size** (range $0.20–0.57 over 6 runs). So the note pays off once the session is bigger than **~100K
-tokens**, and the saving grows with size: about 40% of the cost of coming back at 160K, about 65% at 280K. The
-new sessions did as well as resuming on the benchmark's tests. Starting fresh **without** a note is risky: in 2
+a short note before you leave and starting a new session from it costs about **$0.27 per return on average,
+with no clear trend by size** (range $0.07–0.57 over 14 runs at 6 sizes). So the note pays off once the
+session is bigger than roughly **60–70K tokens**, and the saving grows with size: from about 17% of the cost
+of coming back at 62K to 40–90% at 160–280K. The new sessions did as well as resuming on the benchmark's tests. Starting fresh **without** a note is risky: in 2
 of 3 tasks the new session lost track of how the project was built. These are approximate figures from one
 model, one tool and one benchmark.
 
@@ -112,43 +112,83 @@ Script: `benchmarks/analysis/plot_test_parameters.py`.*
 
 ### 3.1 Main result: repeated design (d12_w1, Sonnet 5.5)
 
-One shared run, two pause points. Predictions were committed to git before the run (a279c63).
+One shared run, paused at 6 points. Each pause point gets one resume run and 2–3 note runs, all restored from
+the same snapshot, so every arm starts from exactly the same state. Predictions were committed to git before
+each batch (a279c63 for 160K/278K; c38aefb, amended in ca6e3dc before the re-run, for the other four).
 
-| Context at the pause | Resume: cost of coming back | Note: cost of coming back (3 runs) | Saved on coming back | New tests passed first time (R / each N) |
+| Context at the pause | Resume: cost of coming back | Note: cost of coming back (each run) | Saved on coming back | Tests passed after the pause (R / each N) |
 | :---: | :---: | :---: | :---: | :---: |
-| 160,260 tokens | $0.60 | **$0.36** (0.20 / 0.37 / 0.52) | ~40% | 102/103 / 102/103 ×3 |
-| 278,041 tokens | $1.10 | **$0.39** (0.25 / 0.34 / 0.57) | ~65% | 111/111 / 111/111 ×3 |
+| 61,841 tokens | $0.21 | **$0.17** (0.17 / 0.18) | ~17% | 75/75 / 75/75 ×2 |
+| 89,473 tokens | $0.35 | **$0.20** (0.18 / 0.22) | ~44% | 178/178 / 178/178 ×2 |
+| 160,260 tokens | $0.60 | **$0.36** (0.20 / 0.37 / 0.52) | ~40% | 102/103 new / 102/103 ×3 |
+| 193,565 tokens | $0.74 | **$0.30** (0.24 / 0.37) | ~59% | 99/99 / 99/99 ×2 |
+| 224,215 tokens | $0.88 | **$0.11** (0.07 / 0.15) | ~87% | 70/70 / 70/70 ×2 |
+| 278,041 tokens | $1.10 | **$0.39** (0.25 / 0.34 / 0.57) | ~65% | 111/111 new / 111/111 ×3 |
 
 ![Coming back after an hour: resume vs note](charts/comeback_headline.png)
 
 *Blue dots: resume at every session size we ran (its cost is the cache re-write, reliable in every run). Orange
-dots: the note at the two sizes where it was measured at exactly the same stopping point as resume (average of 3
-runs each). The earlier single runs are left out here (see §3.2–3.3). Script:
-`benchmarks/analysis/plot_comeback_cost.py`.*
+dots: the note's average at each of the 6 pause points (bar = range of the runs). The earlier single runs are left
+out here (see §3.2–3.3). Script: `benchmarks/analysis/plot_comeback_cost.py`.*
 
-- **Resume's cost of coming back is predictable:** it re-wrote 95% and 101% of the context, $0.39 per 100K tokens.
-- **The note's cost of coming back is about flat:** a mean of $0.36 at 160K and $0.39 at 280K. Single runs vary
-  by about ±$0.18, which is why the earlier single runs (§3.2) jumped around.
-- **The two lines cross at about 100K tokens.** Below that, the note saves little or nothing. Above it, the saving
-  grows with the size of the session.
-- **Quality was the same:** every arm passed the same new test cases the first time.
+- **Resume's cost of coming back is predictable:** in every clean run it re-wrote 86–101% of the context (the
+  rest is the tool's system prompt, which stays cached), about $0.39 per 100K tokens.
+- **The note's cost of coming back has no clear trend with size:** averages per size from $0.11 to $0.39, all 14
+  runs between $0.07 and $0.57, overall average $0.27. Runs at the same point vary by up to ±$0.18, which is why the
+  earlier single runs (§3.2) jumped around.
+- **The two lines cross at roughly 70K tokens** (at the average note cost). At 62K the note was still slightly
+  cheaper (17%), but that is within the run-to-run noise: treat ~60–70K as "about even". Above ~90K the note saved
+  40–90% of the cost of coming back at every size measured.
+- **Quality was the same:** at every pause point, every arm passed every test of the round after the pause
+  (one test failed in all arms alike at 160K).
+- **How "cost of coming back" is split:** resume = the first call's cache re-write (above the read price); note =
+  the note arm's whole cost after the pause minus the resume arm's work after its re-write. The work estimate
+  comes from one resume run per size, so its own noise (about ±$0.07 between two resume runs at 62K) goes into the
+  note numbers.
 - **As a share of the whole cost after the pause**, the saving also depends on how much work is left, since
-  both arms pay for that work. In this design each arm did one round after the pause: note/resume 0.81 (0.67–0.94)
-  at 160K and 0.61 (0.54–0.71) at 278K. The second chart shows the general relationship.
+  both arms pay for that work. In this design each arm did one round after the pause: note/resume 0.94 at 62K,
+  0.90 at 89K, 0.81 at 160K, 0.64 at 194K, 0.60 at 224K, 0.61 at 278K. The second chart shows the general relationship.
 
 ![Saving vs work left](charts/saving_vs_work.png)
 
-**Prediction check (committed before the run):**
+**Two problems in the second batch (62–224K), and how they were handled:**
+
+- *The source run's cache was cold.* The second batch restored the same source run 3 days later, so each note
+  run's checkpoint call had to re-write the cache, which a user saving a note before leaving would not pay. That
+  one re-write (first checkpoint call, up to the pause context) is priced at the read price
+  (`audit_target2.py --cold-checkpoint`; at most $0.82 per run, disclosed in each row). Raw costs are still
+  checked against Claude Code's own totals. Claude Code's reported N/R ratios in the audit output include that
+  re-write, so they are higher.
+- *Forks share one cache.* All forks restore the same session, so they share a cache prefix on the account. In the
+  first attempt the resume runs at 62K and 89K came back 61.6 minutes after a sibling note run's checkpoint had
+  written the cache, found it still warm, and failed the audit's cold-cache check. They were not used. The resume
+  runs were re-run with staggered breaks (90/180/270/360 minutes), each coming back more than 90 minutes after any
+  other call on the shared prefix; all four passed. A break longer than an hour doesn't change resume's cost once
+  the cache has expired.
+
+**Prediction check, first batch (a279c63):**
 
 | Prediction | Measured | |
 | :--- | :--- | :--- |
 | Resume re-writes 90–100% of the context | 95% at 160K, 101% at 278K | met at 160K, 1% over at 278K |
-| Note's cost of coming back: mean of 3 between $0.05 and $0.30 | $0.36 and $0.39 | **missed** (flat as predicted, but about twice the level) |
+| Note's cost of coming back: mean of 3 between $0.05 and $0.30 | $0.36 and $0.39 | **missed** (about twice the level) |
 | Saving on coming back ≥ 60% at ~168K, ≥ 75% at ~294K | ~40%, ~65% | **missed** |
 | Note's new-test pass rate within 2 points of resume | identical | met |
 
-The level came from the median of the earlier single runs, which turned out to be low. With repeats, the note
-costs more to come back than we expected, so the break-even point is higher (~100K, not ~45K).
+**Prediction check, second batch (c38aefb):**
+
+| Prediction | Measured | |
+| :--- | :--- | :--- |
+| Resume comeback $0.21–0.24 / $0.31–0.35 / $0.68–0.76 / $0.79–0.88 at 62/89/194/224K | $0.21 / $0.35 / $0.74 / $0.88 | met at 194K and 224K; just outside at 62K (−$0.002) and 89K (+$0.004) |
+| Note's comeback: mean per size within $0.20–0.57 | $0.17 / $0.20 / $0.30 / $0.11 | met at 89K and 194K; **missed** at 62K and 224K (lower) |
+| Resume cheaper at 62K; note cheaper at 194K and 224K; 89K about even | note 17% cheaper at 62K; 44% at 89K; cheaper at 194K/224K | **missed** at 62K and 89K (note did better) |
+| Saving 25–70% at 194K, 35–75% at 224K | 59%, 87% | met at 194K; **missed** at 224K (higher) |
+| Break-even between 80K and 120K | ~70K | **missed** (lower) |
+| Tests within 2 points of resume | identical | met |
+
+The first batch's note level came from the median of earlier single runs, which turned out to be low; the second
+batch's came from the first batch, which turned out to be high. With 14 runs the note's cost is best read as
+"about $0.27, give or take $0.20", and the break-even as roughly 60–70K.
 
 ### 3.2 Earlier single runs (one run per arm)
 
@@ -269,12 +309,13 @@ Found by an independent review of the runs (four separate reviewers; all numbers
 
 ## 4. What this means so far (provisional)
 
-- **The simple rule.** After more than an hour away from a session bigger than ~100K tokens, don't `--resume`.
+- **The simple rule.** After more than an hour away from a session bigger than ~70K tokens, don't `--resume`.
   Have the agent write a short note before you leave (decisions, files, what is done, what is next), then start a
-  new session from it. Expect to save roughly 40–50% of the cost of coming back at 150–200K and roughly
-  two-thirds at 250–300K, with the same results. Below ~100K it doesn't matter much.
+  new session from it. In our runs that saved 40–60% of the cost of coming back at 90–200K and 65–90% at
+  220–280K, with the same results. Below ~60–70K it's about even.
 - **Why.** Resume pays to rebuild the whole conversation, which grows with its size (about $0.39 per 100K tokens
-  on Sonnet 5.5). A new session from a note pays a roughly fixed amount to get its bearings (about $0.35–0.40).
+  on Sonnet 5.5). A new session from a note pays an amount that doesn't grow with size to get its bearings
+  (about $0.27 on average, $0.07–0.57 per run).
 - **Don't start fresh without a note** unless the requirements are fully written down in the repo. In 2 of 3
   exploratory tasks, the new session lost track of how the project was built.
 - **Inside the cache lifetime (under an hour), don't reset:** resume is cheaper (warm control: the note arm cost
@@ -293,7 +334,7 @@ Found by an independent review of the runs (four separate reviewers; all numbers
 
 | Test | Why | Status |
 | :--- | :--- | :--- |
-| Repeated design (shared run, same pause point, note ×3) | Single runs paused at different points and were too noisy | **done** for d12_w1 at 160K and 278K (§3.1) |
+| Repeated design (shared run, same pause point, note ×2–3) | Single runs paused at different points and were too noisy | **done** for d12_w1 at 6 sizes, 62K–278K (§3.1) |
 | Opus 5.5 | Does a stronger model get its bearings at a similar cost? | planned: resume ×1 and note ×2 at ~280K from the same shared run |
 | More tasks at 190K+ | Two tasks so far (d12_w1 at 294K, d5_w1 at 193K) | not started (on EvoCode, only d12_w1 reaches 170K+) |
 | Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | **done, but only 1 of 4 tasks usable.** d10_w10: N0 did not collapse; N/R 0.49 (pre-registered 0.82: outside the band, favourable). d10_w12 and d11_w9 **did not qualify** (context stayed below the break point). d3_w9 not used: Sonnet failed every round from round 1, so the arms can't be compared on quality |
@@ -358,9 +399,15 @@ SOURCE_STOP_AFTER=6 bash benchmarks/live/run_evocode.sh fork_source theme_d12_w1
 # as soon as the shared run finishes round k-1 (k=4 and k=7 in §3.1), per arm (fork_R once, fork_N three times, fork_N0 optional):
 RESTORE_FROM=<source_job>/<trial>/steps/round-$((k-1))/agent BREAK_ROUND=$k SOURCE_STOP_AFTER=$k \
   bash benchmarks/live/run_evocode.sh fork_N theme_d12_w1_automation_productivity_greenfield_implementation
+# later restores (cold source cache, second batch): note runs first, spaced 60 s (SETUP_MULT=6 avoids setup
+# timeouts); after every note run has checkpointed, one resume run per size with staggered breaks so no resume
+# comes back while a sibling has the shared cache warm, e.g. for k=2,3,5,6:
+BREAK_SECONDS=5400 TIMEOUT_MULT=6 SETUP_MULT=6 RESTORE_FROM=<...round-1/agent> BREAK_ROUND=2 SOURCE_STOP_AFTER=2 \
+  bash benchmarks/live/run_evocode.sh fork_R theme_d12_w1_automation_productivity_greenfield_implementation
+# ... BREAK_SECONDS=10800 (k=3), 16200 (k=5), 21600 (k=6); audit those with --cold-checkpoint
 
 # Audit and price (no model calls); jobs land in benchmarks/datasets/evocode-runs/
-python benchmarks/analysis/audit_target2.py <R_job> <N_job> [<N0_job>] [--warm] --cell "<label>" --json out.jsonl
+python benchmarks/analysis/audit_target2.py <R_job> <N_job> [<N0_job>] [--warm] [--cold-checkpoint] --cell "<label>" --json out.jsonl
 python benchmarks/analysis/evocode_summary.py <job>   # per-round context, score and cost
 # Predictions and chart (no model calls)
 python benchmarks/analysis/predict_target2_cells.py

@@ -264,17 +264,17 @@ def plot_headline(rows: list[dict]):
                        zorder=4)
     for g in groups:
         x, m = g["ctx"] / 1000, sum(g["N"]) / len(g["N"])
+        ax.errorbar([x], [m], yerr=[[m - min(g["N"])], [max(g["N"]) - m]], fmt="none", ecolor=ORANGE,
+                    elinewidth=1.2, capsize=3, alpha=0.7, zorder=3)
         ax.scatter([x], [m], s=70, color=ORANGE, edgecolor="white", linewidth=1.8, zorder=4)
-        ax.annotate(f"\\${m:.2f} (avg of {len(g['N'])} runs,\n\\${min(g['N']):.2f}-{max(g['N']):.2f})", (x, m),
-                    xytext=(0, -14), textcoords="offset points", ha="center", va="top", fontsize=7.5, color=TEXT2)
         r_ = g["R"]
-        ax.annotate(f"{(r_ - m) / r_ * 100:.0f}% saved", (x, (r_ + m) / 2), xytext=(6, 0), textcoords="offset points",
+        ax.annotate(f"{(r_ - m) / r_ * 100:.0f}%", (x, (r_ + m) / 2), xytext=(4, 0), textcoords="offset points",
                     ha="left", va="center", fontsize=8.5, color=TEXT)
         ax.plot([x, x], [m, r_], color=TEXT2, linewidth=1, linestyle=":", zorder=3)
     ax.text(300, 300 * 1000 * WRITE_MINUS_READ + 0.06, "Resume", color=BLUE, fontsize=11, fontweight="bold", ha="right")
-    ax.text(4, med + 0.03, f"Note + new session:\n~\\${med:.2f} at any size", color=ORANGE, fontsize=10,
-            fontweight="bold", ha="left", va="bottom")
-    ax.text(be + 3, 0.04, f"break-even ~{be:.0f}K", fontsize=8.5, color=TEXT2, ha="left", va="bottom")
+    ax.text(316, med - 0.03, f"Note + new session:\n~\\${med:.2f} average", color=ORANGE, fontsize=10,
+            fontweight="bold", ha="right", va="top")
+    ax.text(be + 3, 1.33, f"break-even ~{be:.0f}K (at the average)", fontsize=8.5, color=TEXT2, ha="left", va="top")
     ax.axvline(be, color=TEXT2, linewidth=1, linestyle=":", zorder=1)
     ax.set_xlim(0, xmax)
     ax.set_ylim(0, 1.4)
@@ -284,8 +284,8 @@ def plot_headline(rows: list[dict]):
     fig.suptitle("Coming back to a coding session after an hour: resume vs note", x=0.02, ha="left", fontsize=12,
                  color=TEXT, fontweight="bold")
     ax.set_title(f"Claude Code + Sonnet 5.5, real 62-minute break. Blue dots: resume, measured at {len(seen)} sizes. "
-                 "Orange dots: note, measured\nat the same stopping point as resume. The coding work after you "
-                 "return costs the same either way and is left out.", loc="left", fontsize=7.5, color=TEXT2)
+                 "Orange dots: note,\naverage of 2-3 runs at the same stopping point (bar = range). % = share of "
+                 "the comeback cost saved.\nThe coding work after you return costs the same either way and is left out.", loc="left", fontsize=7.5, color=TEXT2)
     fig.tight_layout()
     for ext in ("png", "svg"):
         fig.savefig(CHARTS / f"comeback_headline.{ext}", facecolor="white")

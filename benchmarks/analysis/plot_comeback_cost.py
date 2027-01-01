@@ -277,7 +277,8 @@ def plot_headline(rows: list[dict]):
                     elinewidth=1.2, capsize=3, alpha=0.7, zorder=3)
         ax.scatter([x], [m], s=70, color=ORANGE, edgecolor="white", linewidth=1.8, zorder=4)
         r_ = g["R"]
-        ax.annotate(f"{(r_ - m) / r_ * 100:.0f}%", (x, (r_ + m) / 2), xytext=(-4, 0), textcoords="offset points",
+        mark = "*" if g["ctx"] // 1000 == 224 else ""  # split biased low there (report §3.1, note 1)
+        ax.annotate(f"{(r_ - m) / r_ * 100:.0f}%{mark}", (x, (r_ + m) / 2), xytext=(-4, 0), textcoords="offset points",
                     ha="right", va="center", fontsize=8.5, color=TEXT)
         ax.plot([x, x], [m, r_], color=TEXT2, linewidth=1, linestyle=":", zorder=3)
     ax.text(300, 300 * 1000 * WRITE_MINUS_READ + 0.06, "Resume", color=BLUE, fontsize=11, fontweight="bold", ha="right")
@@ -300,6 +301,47 @@ def plot_headline(rows: list[dict]):
         fig.savefig(CHARTS / f"comeback_headline.{ext}", facecolor="white")
     print(f"wrote {CHARTS / 'comeback_headline.png'} (+ .svg)")
 
+def plot_whole_round(rows: list[dict]):
+    """Headline for readers: what the hour after coming back cost (coming back + one round of work), resume vs
+    note, per pause point. Repeated design only; means over the runs at each point. No split assumption."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    groups = fork_groups(rows)
+    labels = [f"{round(g['ctx'] / 1000)}K" for g in groups]
+    R = [g["R_after"] for g in groups]
+    N = [sum(g["N_after"]) / len(g["N_after"]) for g in groups]
+    fig, ax = plt.subplots(figsize=(7.6, 4.8), dpi=160)
+    xs, w = range(len(groups)), 0.38
+    ax.bar([i - w / 2 for i in xs], R, w, color=BLUE, label="Resume the old session")
+    ax.bar([i + w / 2 for i in xs], N, w, color=ORANGE, label="Write a note, start a new session")
+    for i, (r, n) in enumerate(zip(R, N)):
+        pct = (1 - n / r) * 100
+        ax.text(i, max(r, n) + 0.05, f"{pct:.0f}% cheaper" if pct >= 1 else "about the same", ha="center",
+                va="bottom", fontsize=9, color=TEXT, fontweight="bold" if pct >= 30 else "normal")
+    ax.set_xticks(list(xs))
+    ax.set_xticklabels(labels)
+    ax.set_xlabel("How big the session was when you left (tokens)")
+    ax.set_ylabel("What coming back + the next round cost")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"${v:.2f}"))
+    ax.set_ylim(0, max(R) * 1.25)
+    ax.grid(axis="y", color=GRID)
+    ax.set_axisbelow(True)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    ax.legend(frameon=False, loc="upper left", fontsize=9)
+    fig.suptitle("Back after an hour? For big sessions, start fresh from a note", x=0.02, ha="left", fontsize=12,
+                 fontweight="bold", color=TEXT)
+    ax.set_title("Claude Code + Sonnet 5.5, real 62-minute break, same tests passed either way. Each bar = average of "
+                 "1-3 runs from the\nsame stopping point. Each size continues into a different round of the task, so "
+                 "compare blue vs orange\nwithin a size, not across sizes.", loc="left", fontsize=7.5, color=TEXT2)
+    fig.tight_layout()
+    for ext in ("png", "svg"):
+        fig.savefig(CHARTS / f"whole_round.{ext}", facecolor="white")
+    print(f"wrote {CHARTS / 'whole_round.png'} (+ .svg)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default=str(ROOT / "benchmarks" / "datasets" / "evocode-runs"))
@@ -320,6 +362,7 @@ def main():
     plot(rows)
     plot_simple(rows)
     plot_headline(rows)
+    plot_whole_round(rows)
 
 
 if __name__ == "__main__":

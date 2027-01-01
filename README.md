@@ -31,22 +31,22 @@ watcher demo
 ### 📊 Measured So Far ([Benchmark Report](docs/BENCHMARK_REPORT.md), work in progress)
 Coming back to a session after the prompt cache expired (real 62-minute break, [EvoCode-Bench](https://arxiv.org/abs/2605.24110), Claude Code + Sonnet 5.5, audited). Same session, both arms paused at the same point, at 6 sizes; note arm repeated 2–3×, resume 1–2×:
 
-| Context when you come back | Note ÷ resume, whole round after the pause | `--resume`: cost of coming back | Note: cost of coming back | Tests after the pause |
+| Session size when you left | `--resume` | Note + new session | Note is | Tests after the pause |
 | :---: | :---: | :---: | :---: | :---: |
-| 62K | **0.90** | `$0.21` | `$0.15` | same |
-| 89K | **0.94** | `$0.35` | `$0.27` | same |
-| 160K | **0.81** | `$0.60` | `$0.36` | same |
-| 194K | **0.64** | `$0.74` | `$0.30` | same |
-| 224K | **0.60** | `$0.88` | `$0.11`¹ | same |
-| 278K | **0.61** | `$1.10` | `$0.39` | same |
+| 62K | `$0.62` | `$0.55` | 10% cheaper | same |
+| 89K | `$1.52` | `$1.43` | 6% cheaper | same |
+| 160K | `$1.20` | `$0.97` | 19% cheaper | same |
+| 194K | `$1.22` | `$0.78` | **36% cheaper** | same |
+| 224K | `$1.89` | `$1.13` | **40% cheaper** | same |
+| 278K | `$1.85` | `$1.14` | **39% cheaper** | same |
 
-¹ biased low: the resume run's later calls each read the big context, and the split credits that to the note ([details](docs/BENCHMARK_REPORT.md#31-main-result-repeated-design-d12_w1-sonnet-55)).
+Cost = coming back plus the next round of work (averages of 1–3 runs from the same stopping point). Each size continues into a different round of the task, so compare across a row, not down the columns.
 
-**In short:** `--resume` after an hour costs about **`$0.39` per 100K tokens of context** to rebuild the cache; a note + fresh start costs an amount that doesn't grow with size (about `$0.28`). In our runs the note arm cost **~0.6× resume from ~200K up and ~0.8× at 160K**; below ~100K it's close to even. Starting fresh **without** a note failed every round after the break in 2 of 3 tasks (it lost track of how the project was built). Under an hour, just resume.
+**In short:** `--resume` after an hour re-writes about the **whole conversation** into the cache (≈ `$0.39` per 100K tokens on Sonnet 5.5, `$0.78` on Opus 5.5); a note + fresh start re-writes only a small new session, whatever the size. In our runs the note was **36–40% cheaper from ~200K up and 19% at 160K**; below ~100K it's close to even. One Opus 5.5 check matched Sonnet. Starting fresh **without** a note failed every round after the break in 2 of 3 tasks (it lost track of how the project was built). Under an hour, just resume.
 
-![Coming back after an hour: resume vs note](docs/charts/comeback_headline.png)
+![Back after an hour? For big sessions, start fresh from a note](docs/charts/whole_round.png)
 
-> ⚠️ **Disclaimer:** approximate figures from one model, one tool and one benchmark; the repeated design covers one task so far. Interactive Claude Code already compacts sessions of 200K+ tokens on its own after ~54 min idle, so large savings there are not expected. Earlier single runs, their known problems and the pending tests are in the report.
+> ⚠️ **Disclaimer:** approximate figures from one tool (Claude Code) and one benchmark, mostly Sonnet 5.5; one Opus 5.5 check at 160K matched it (29% cheaper, vs 6–33% across the three Sonnet runs there). The repeated design covers one task so far. Interactive Claude Code already compacts sessions of 200K+ tokens on its own after ~54 min idle, so large savings there are not expected. Earlier single runs, their known problems and the pending tests are in the report.
 
 ---
 

@@ -7,15 +7,17 @@
 > are in §7 and are **not** part of the claim.
 
 **In one paragraph.** When you come back to a Claude Code session after more than an hour, the prompt cache
-has expired and `--resume` pays to rebuild it: about **$0.39 per 100K tokens of context** (Sonnet 5.5). Writing
-a short note before you leave and starting a new session from it costs an amount that **does not grow with
-the session** (about $0.28 on average, $0.07–0.57 over 14 runs). Over the whole stretch after the pause (coming back
-plus the work that follows), the note arm cost **0.90–0.94× resume at 62–89K, 0.81× at 160K and about 0.6× from
-194K to 278K**. So the note pays off once the session is bigger than roughly **70–100K tokens**, and more the
-bigger it is; part of the saving at large sizes comes after the return, because the new session's calls each read
-a smaller context. The new sessions did as well as resuming on the benchmark's tests. Starting fresh **without** a note is risky: in 2
-of 3 tasks the new session lost track of how the project was built. These are approximate figures from one
-model, one tool and one benchmark.
+has expired and `--resume` re-writes about the **whole conversation** into the cache once (86–101% of it in our
+runs; about $0.39 per 100K tokens on Sonnet 5.5, $0.78 on Opus 5.5). Writing a short note before you leave and
+starting a new session from it re-writes only the new, smaller session, and that cost **does not grow with the
+old session's size**. Over coming back plus the next round of work, the note was **6–10% cheaper at 62–89K, 19%
+at 160K and 36–40% from 194K to 278K**, with the same test results. So it pays off once the session is bigger
+than roughly **70–100K tokens**, and more the bigger it is. One Opus 5.5 pair at 160K behaved the same at twice the
+price (29% cheaper, vs 6–33% across the three Sonnet runs there), so the percentages look the same across Claude models; that
+rests on one pair. Starting fresh **without** a note is risky: in 2 of 3 tasks the new session lost track of how the
+project was built. These are approximate figures from one tool (Claude Code) and one benchmark.
+
+![Back after an hour? For big sessions, start fresh from a note](charts/whole_round.png)
 
 *Disclosure: the note arm uses Watcher, a tool we build. The technique itself (write a structured note, start
 fresh) needs no tool.*
@@ -112,7 +114,7 @@ Script: `benchmarks/analysis/plot_test_parameters.py`.*
 
 ## 3. Results
 
-### 3.1 Main result: repeated design (d12_w1, Sonnet 5.5)
+### 3.1 Main result: repeated design (d12_w1, Sonnet 5.5; one Opus 5.5 check)
 
 One shared run, paused at 6 points. Each pause point gets one resume run and 2–3 note runs, all restored from
 the same snapshot, so every arm starts from exactly the same state. Predictions were committed to git before
@@ -138,7 +140,8 @@ needs no such assumption. The 17 calls are not a fluke: two resume runs from the
 
 *Blue dots: resume at every session size we ran (its cost is the cache re-write, reliable in every run). Orange
 dots: the note's average at each of the 6 pause points from the split (bar = range of the runs; biased low where
-resume made many calls after the pause, see ¹). The earlier single runs are left
+resume made many calls after the pause, marked * at 224K; see ¹). The chart at the top of the report shows the
+whole-round costs instead, which need no split. The earlier single runs are left
 out here (see §3.2–3.3). Script: `benchmarks/analysis/plot_comeback_cost.py`.*
 
 - **Resume's cost of coming back is predictable:** in every clean run it re-wrote 86–101% of the context (the
@@ -199,6 +202,24 @@ out here (see §3.2–3.3). Script: `benchmarks/analysis/plot_comeback_cost.py`.
 The first batch's note level came from the median of earlier single runs, which turned out to be low; the second
 batch's came from the first batch, which turned out to be high. With 14 runs the note's cost of coming back is best
 read as "about $0.28, give or take $0.20", and the break-even as roughly 70–100K once the split's bias is allowed for.
+
+**Tokens by type (whole round after the pause, mean per arm).** Dollars above use Anthropic's prices; these counts
+let you re-price the runs for any model. The note's checkpoint re-write on the cold source cache (second batch and
+Opus) is counted as a read here, as if the cache had been warm, matching the dollar figures.
+
+| Pause point | Resume: cache writes | Resume: cache reads | Resume: output | Note: cache writes | Note: cache reads | Note: output |
+| :---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 62K | 79K | 0.72M | 22.8K | 51K | 0.88M | 26.1K |
+| 89K | 161K | 2.34M | 63.8K | 122K | 1.87M | 75.6K |
+| 160K | 180K | 2.39M | 24.4K | 91K | 2.32M | 37.4K |
+| 194K | 212K | 1.83M | 19.3K | 82K | 1.67M | 28.9K |
+| 224K | 269K | 4.32M | 38.6K | 106K | 2.74M | 43.3K |
+| 278K | 308K | 3.74M | 24.3K | 109K | 3.47M | 35.0K |
+| 160K, Opus 5.5 | 186K | 3.51M | 25.0K | 100K | 1.83M | 37.2K |
+
+The pattern is the same at every size: resume writes about the whole context back into the cache, the note writes a
+new session of 50–120K tokens. The note spends a little more on output (it re-reads files and writes its checkpoint)
+and, at large sizes, less on reads (its context is smaller). Uncached input is negligible in every run.
 
 **Opus 5.5 check (one pair at 160K, pre-registered 4cc539a).** Resume and note restored from the same snapshot
 of the Sonnet run, with Opus 5.5 doing all the work after the pause. Priced at Opus rates (2× Sonnet on every
@@ -370,7 +391,7 @@ Found by an independent review of the runs (four separate reviewers; all numbers
 | At least 3 tasks per context size | The two 122–123K cells differ a lot (0.63 vs 0.89); one task per point is not enough | **partly replaced** by the repeated design (§3.1), which measures the noise directly. Earlier status: Qualifier runs on the 3 largest unmeasured multi-round tasks: none reaches 170K+ (only d12_w1 does), so the 170K+ points stay at 1–2 tasks on EvoCode. ~95K: d9_w11 done (0.58); d10_w4_not_1234 (pred. 0.83) and d8_w5 (pred. 0.88) pre-registered (757d68a), not run yet |
 | Trimmed raw logs + exact binary | So others can re-check every number without re-running | **prepared, upload pending**: release `v0.2.0` (§6), 58 runs. The audit gives identical output on the trimmed logs for every cell, single-run and repeated design |
 
-All runs so far use one model (Sonnet 5.5) and one tool (Claude Code). Results for other tools are model
+All runs so far use one tool (Claude Code): Sonnet 5.5 throughout, plus one Opus 5.5 pair. Results for other tools are model
 predictions only.
 
 ## 6. Reproduce

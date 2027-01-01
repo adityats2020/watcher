@@ -551,6 +551,25 @@
    "prices": "sonnet",
    "cold_checkpoint": true,
    "repeated": true
+  },
+  {
+   "cell": "d12_w1 fork@160K opus",
+   "ctx_R": 160260,
+   "ctx_N": 160260,
+   "break_round_R": 4,
+   "break_round_N": 4,
+   "comparable": true,
+   "R_after_break": 2.6891,
+   "N_after_break": 1.9134,
+   "work": 1.4734,
+   "R_comeback": 1.2157,
+   "N_comeback": 0.4399,
+   "R_rewrite_tokens": 155855,
+   "R_job": "fork_R-claude-opus-5-5-d12_w1_autom-20261231-150925",
+   "N_job": "fork_N-claude-opus-5-5-d12_w1_autom-20261231-145935",
+   "prices": "opus",
+   "cold_checkpoint": true,
+   "repeated": true
   }
  ]
 }

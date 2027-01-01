@@ -69,7 +69,7 @@ def fork_groups(rows):
     each distinct N run's comeback = its post-break cost minus that mean work."""
     g = {}
     for r in rows:
-        if r.get("repeated"):
+        if r.get("repeated") and r.get("prices", "sonnet") == "sonnet":  # Opus check is reported separately
             g.setdefault(r["ctx_R"], []).append(r)
     out = []
     for k, v in sorted(g.items()):

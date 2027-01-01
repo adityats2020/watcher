@@ -66,8 +66,10 @@ def load(job: str, p: dict) -> dict:
                 if d.get("type") != "assistant" or not isinstance(m, dict) or not m.get("usage"):
                     continue
                 if m["id"] not in calls:  # first round whose snapshot holds the call = round it was made in
+                    # price each call by the model that made it (a fork can resume a Sonnet session on Opus)
+                    mp = next((PRICES[k] for k in PRICES if k in str(m.get("model", ""))), p)
                     calls[m["id"]] = {"round": r, "t": ts(d["timestamp"]), "session": d.get("sessionId"),
-                                      "usage": m["usage"], "cost": price(m["usage"], p)}
+                                      "usage": m["usage"], "cost": price(m["usage"], mp), "model": m.get("model")}
         before = sum(reported.values())
         for cc in st.glob("agent/claude-code*.txt"):  # claude-code-checkpoint.txt holds N's checkpoint call
             for line in cc.read_text(encoding="utf-8", errors="replace").splitlines():

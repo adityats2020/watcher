@@ -366,7 +366,20 @@
     "quality": "N passes the round-4 tests within 2 points of R"
    },
    "pass_rule": "audit ALL PASS for both arms (R cold-cache check included); predictions checked; one pair is a consistency check, not a measurement of Opus's noise.",
-   "declared": "2026-12-31, committed before the runs"
+   "declared": "2026-12-31, committed before the runs",
+   "outcome": {
+    "date": "2026-12-31",
+    "audit": "ALL PASS (--prices opus --cold-checkpoint; audit now prices each call by its own model, so the restored Sonnet calls are priced at Sonnet rates)",
+    "jobs": {
+     "R": "fork_R-claude-opus-5-5-d12_w1_autom-20261231-150925",
+     "N": "fork_N-claude-opus-5-5-d12_w1_autom-20261231-145935"
+    },
+    "R_comeback_usd": 1.216,
+    "N_comeback_usd": 0.44,
+    "whole_round_N_over_R": 0.712,
+    "quality": "identical (both 102/103 new cases, same failing case as Sonnet)",
+    "verdict": "all four predictions met"
+   }
   }
  ],
  "quality_metrics": {

@@ -200,6 +200,22 @@ The first batch's note level came from the median of earlier single runs, which 
 batch's came from the first batch, which turned out to be high. With 14 runs the note's cost of coming back is best
 read as "about $0.28, give or take $0.20", and the break-even as roughly 70–100K once the split's bias is allowed for.
 
+**Opus 5.5 check (one pair at 160K, pre-registered 4cc539a).** Resume and note restored from the same snapshot
+of the Sonnet run, with Opus 5.5 doing all the work after the pause. Priced at Opus rates (2× Sonnet on every
+token type); as in the second batch, the note's checkpoint re-write is priced at the read price, because the
+restored session was never in Opus's cache.
+
+| | Prediction | Measured |
+| :--- | :--- | :--- |
+| Resume: cost of coming back | $1.13–1.25 | **$1.22** (re-wrote 155,855 of 160,260 tokens) |
+| Note: cost of coming back (split) | $0.14–1.14 (2× the Sonnet range) | **$0.44** (≈ $0.22 at Sonnet prices; Sonnet at 160K: $0.20–0.52) |
+| Note ÷ resume, whole round after the pause | 0.67–0.94 (Sonnet at 160K) | **0.71** ($1.91 vs $2.69) |
+| Tests after the pause | within 2 points | identical: both arms failed the same one test as every Sonnet run at 160K |
+
+All four met. On this one pair, Opus behaves like Sonnet at twice the price: the percentages carry over. The
+Sonnet session's earlier calls are priced at Sonnet rates in the audit (each call is priced by the model that made
+it), which is how Claude Code's own reported total matches to the cent.
+
 ### 3.2 Earlier single runs (one run per arm)
 
 Cost and quality from the break to the end of the task. Lower N/R means the note saved more. These are single
@@ -338,14 +354,15 @@ Found by an independent review of the runs (four separate reviewers; all numbers
   note figure is a mean of 6 runs on one task, with single runs from $0.20 to $0.57. Treat the savings as
   approximate.
 - **Other models.** Opus 5.5's prices are exactly 2× Sonnet 5.5's, including cache reads and writes, so if Opus
-  behaves the same, both costs double and the percentages stay the same. This is not measured yet (§5).
+  behaves the same, both costs double and the percentages stay the same. One Opus pair at 160K (§3.1) fits that:
+  note ÷ resume 0.71 over the round, vs 0.67–0.94 on Sonnet, with the same test results. One pair only.
 
 ## 5. Pending tests (disclaimers)
 
 | Test | Why | Status |
 | :--- | :--- | :--- |
 | Repeated design (shared run, same pause point, note ×2–3) | Single runs paused at different points and were too noisy | **done** for d12_w1 at 6 sizes, 62K–278K (§3.1) |
-| Opus 5.5 | Does a stronger model get its bearings at a similar cost? | planned: resume ×1 and note ×2 at ~280K from the same shared run |
+| Opus 5.5 | Does a stronger model get its bearings at a similar cost? | **done, one pair**: resume ×1 and note ×1 at 160K from the same shared run (§3.1); consistent with Sonnet. More pairs would be needed to measure Opus's own run-to-run spread |
 | More tasks at 190K+ | Two tasks so far (d12_w1 at 294K, d5_w1 at 193K) | not started (on EvoCode, only d12_w1 reaches 170K+) |
 | Spec-driven tasks (EvoCode document-driven: d10_w12, d3_w9, d11_w9, d10_w10) × R/N/N0 | When requirements live in repo files, is a note still needed, and does N0 still collapse? | **done, but only 1 of 4 tasks usable.** d10_w10: N0 did not collapse; N/R 0.49 (pre-registered 0.82: outside the band, favourable). d10_w12 and d11_w9 **did not qualify** (context stayed below the break point). d3_w9 not used: Sonnet failed every round from round 1, so the arms can't be compared on quality |
 | Other tools (agy, Codex, Gemini CLI, Copilot CLI) | The large-saving case applies mainly to tools without idle compaction | not started; model predictions only |
